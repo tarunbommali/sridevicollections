@@ -3,7 +3,7 @@ import Papa from "papaparse";
 import { AppError } from "@/lib/errors/app-error";
 import { importColumns } from "./columns";
 
-export const MAX_IMPORT_FILE_BYTES = 10 * 1024 * 1024;
+export const MAX_IMPORT_FILE_BYTES = 4 * 1024 * 1024;
 export const MAX_IMPORT_ROWS = 500;
 export interface SpreadsheetRow {
   rowNumber: number;
@@ -30,7 +30,7 @@ export function rowsToSafeCsv(headers: readonly string[], rows: unknown[][]): st
 
 export async function parseSpreadsheetRows(buffer: ArrayBuffer, filename: string): Promise<SpreadsheetRow[]> {
   if (buffer.byteLength > MAX_IMPORT_FILE_BYTES) {
-    throw new AppError("FILE_TOO_LARGE", "Import file exceeds the 10 MB limit.", 400);
+    throw new AppError("FILE_TOO_LARGE", "Import file exceeds the 4 MB limit.", 400);
   }
 
   const rows: SpreadsheetRow[] = [];

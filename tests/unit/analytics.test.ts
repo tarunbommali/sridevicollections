@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { computeDashboardMetrics } from "@/features/analytics/service";
+import { readAllPages } from "@/lib/supabase/pagination";
 
 const mockRequireActiveAdminApi = vi.fn();
 
@@ -80,7 +81,25 @@ describe("Phase 10 analytics & valuation", () => {
       ),
     });
 
-    const res = await getPaymentQr();
+    const res = await getPaymentQr(
+      new Request("http://localhost/api/v1/admin/settings/payment-qr"),
+    );
     expect(res.status).toBe(401);
+  });
+
+  it("paginates across multiple pages in readAllPages without truncating", async () => {
+    const pages = [
+      [{ id: 1 }, { id: 2 }],
+      [{ id: 3 }, { id: 4 }],
+      [{ id: 5 }],
+    ];
+    const query = vi.fn(async (start: number) => {
+      const pageIndex = Math.floor(start / 2);
+      return { data: pages[pageIndex] ?? [], error: null };
+    });
+
+    const rows = await readAllPages(query, "Failed", 2);
+    expect(rows).toEqual([{ id: 1 }, { id: 2 }, { id: 3 }, { id: 4 }, { id: 5 }]);
+    expect(query).toHaveBeenCalledTimes(3);
   });
 });

@@ -130,6 +130,7 @@ export function CheckoutView({
           notes: notes.trim() || null,
           language,
           acknowledgedTotal: validated?.grandTotal,
+          acknowledgedQuote: validated?.quoteFingerprint,
         }),
       });
       const json = await res.json();
@@ -144,8 +145,9 @@ export function CheckoutView({
 
       if (json.data.requiresReview) {
         const data = json.data as ValidatedCartResponse & { reviewReason?: string };
-        setReview({ body: validationBody, data: data.reviewReason === "total_changed" ? { ...data, issues: [] } : data });
-        if (data.reviewReason === "total_changed") {
+        const quoteChanged = data.reviewReason === "total_changed" || data.reviewReason === "quote_changed";
+        setReview({ body: validationBody, data: quoteChanged ? { ...data, issues: [] } : data });
+        if (quoteChanged) {
           setError(data.issues[0] ?? "Please review the updated total and try again.");
         }
         return;

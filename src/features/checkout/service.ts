@@ -1,4 +1,5 @@
-import { createClient } from "@/lib/server";
+import { createHash } from "node:crypto";
+import { createPublicClient } from "@/lib/server";
 import { AppError } from "@/lib/errors/app-error";
 import { getExpiryStatus } from "@/features/inventory/service";
 import { validateAggregateComponentDemand } from "@/features/combos/service";
@@ -29,6 +30,8 @@ export interface ValidatedCartResponse {
   grandTotal: number;
   orderingEnabled: boolean;
   issues: string[];
+  unavailableLines: Array<{ variantId: string; name?: string }>;
+  quoteFingerprint: string;
   lineDetails: Array<{
     variantId: string;
     productId: string;
@@ -48,17 +51,31 @@ export interface ValidatedCartResponse {
   }>;
 }
 
-export async function validateCartOnServer(
+async function readCheckoutSettings(supabase: ReturnType<typeof createPublicClient>) {
+  const { data, error } = await supabase.from("public_store_settings").select("*").maybeSingle();
+  if (error || !data) {
+    throw new AppError("DB_ERROR", "Failed to load checkout settings.", 503);
+  }
+  return data;
+}
+
+export function validateCartOnServer(input: ValidateCartInput): Promise<ValidatedCartResponse> {
+  const supabase = createPublicClient();
+  return evaluateCart(input, supabase, readCheckoutSettings(supabase));
+}
+
+async function evaluateCart(
   input: ValidateCartInput,
+  supabase: ReturnType<typeof createPublicClient>,
+  settings: ReturnType<typeof readCheckoutSettings>,
 ): Promise<ValidatedCartResponse> {
-  const supabase = await createClient();
   const variantIds = [...new Set(input.items.map((i) => i.variantId))];
 
   const [
     { data: variants, error: varError },
-    { data: store },
-    { data: campaigns },
-    { data: discountTargets },
+    store,
+    { data: campaigns, error: campaignError },
+    { data: discountTargets, error: discountTargetError },
     zoneResult,
     couponResult,
   ] = await Promise.all([
@@ -68,10 +85,10 @@ export async function validateCartOnServer(
         "id, product_id, sku, name, original_price, selling_price, stock_quantity, expiry_date, is_active",
       )
       .in("id", variantIds),
-    supabase.from("public_store_settings").select("*").maybeSingle(),
+    settings,
     supabase.from("discount_campaigns").select("*").eq("is_active", true),
     supabase.from("discount_targets").select("*"),
-    input.areaId
+    input.fulfillment === "delivery" && input.areaId
       ? supabase
           .from("delivery_zones")
           .select("*")
@@ -88,14 +105,14 @@ export async function validateCartOnServer(
       : Promise.resolve({ data: null, error: null }),
   ]);
 
-  if (varError) {
-    throw new AppError("DB_ERROR", "Failed to validate cart items.", 500);
+  if (varError || campaignError || discountTargetError || zoneResult.error || couponResult.error) {
+    throw new AppError("DB_ERROR", "Failed to validate cart pricing or availability.", 503);
   }
 
   const productIds = [
     ...new Set((variants ?? []).map((v) => v.product_id)),
   ];
-  const [{ data: products }, { data: images }] =
+  const [{ data: products, error: productError }, { data: images }] =
     productIds.length > 0
       ? await Promise.all([
           supabase
@@ -111,7 +128,11 @@ export async function validateCartOnServer(
             .order("display_order")
             .order("id"),
         ])
-      : [{ data: [] }, { data: [] }];
+      : [{ data: [], error: null }, { data: [] }];
+
+  if (productError) {
+    throw new AppError("DB_ERROR", "Failed to validate cart products.", 503);
+  }
 
   const productMap = new Map((products ?? []).map((p) => [p.id, p]));
   const variantMap = new Map((variants ?? []).map((v) => [v.id, v]));
@@ -141,10 +162,14 @@ export async function validateCartOnServer(
   );
 
   if (comboVariantIds.length > 0) {
-    const { data: comboRows } = await supabase
+    const { data: comboRows, error: comboError } = await supabase
       .from("combo_components")
       .select("combo_variant_id, component_variant_id, quantity_required")
       .in("combo_variant_id", comboVariantIds);
+
+    if (comboError) {
+      throw new AppError("DB_ERROR", "Failed to validate combo components.", 503);
+    }
 
     for (const row of comboRows ?? []) {
       const list = comboMap.get(row.combo_variant_id) ?? [];
@@ -157,17 +182,38 @@ export async function validateCartOnServer(
 
     const compIds = [...new Set((comboRows ?? []).map((r) => r.component_variant_id))];
     if (compIds.length > 0) {
-      const { data: compVars } = await supabase
+      const { data: compVars, error: componentError } = await supabase
         .from("product_variants")
-        .select("id, stock_quantity")
+        .select("id, product_id, stock_quantity, is_active, expiry_date")
         .in("id", compIds);
+      if (componentError) {
+        throw new AppError("DB_ERROR", "Failed to validate combo stock.", 503);
+      }
+      const compProductIds = [...new Set((compVars ?? []).map((cv) => cv.product_id))];
+      const { data: compProducts, error: compProductError } = compProductIds.length > 0
+        ? await supabase
+            .from("products")
+            .select("id, requires_expiry, status")
+            .in("id", compProductIds)
+        : { data: [], error: null };
+      if (compProductError) {
+        throw new AppError("DB_ERROR", "Failed to validate combo components.", 503);
+      }
+      const compProductMap = new Map((compProducts ?? []).map((p) => [p.id, p]));
       for (const cv of compVars ?? []) {
-        stockByVariant.set(cv.id, cv.stock_quantity);
+        const compProduct = compProductMap.get(cv.product_id);
+        const isExpired = Boolean(
+          compProduct?.requires_expiry &&
+            (!cv.expiry_date || getExpiryStatus(cv.expiry_date) === "expired"),
+        );
+        const isSellable = cv.is_active && compProduct?.status === "published" && !isExpired;
+        stockByVariant.set(cv.id, isSellable ? cv.stock_quantity : 0);
       }
     }
   }
 
   const issues: string[] = [];
+  const unavailableLines: ValidatedCartResponse["unavailableLines"] = [];
   const validLineInputs: Array<{
     variantId: string;
     productId: string;
@@ -184,6 +230,7 @@ export async function validateCartOnServer(
     const product = variant ? productMap.get(variant.product_id) : undefined;
     if (!variant || !product || !variant.is_active || variant.selling_price === null) {
       issues.push("An item in your cart is no longer available.");
+      unavailableLines.push({ variantId: item.variantId, name: product?.name });
       continue;
     }
 
@@ -192,6 +239,13 @@ export async function validateCartOnServer(
       getExpiryStatus(variant.expiry_date) === "expired"
     ) {
       issues.push(`${product.name} (${variant.name}) has expired.`);
+      unavailableLines.push({ variantId: item.variantId, name: product.name });
+      continue;
+    }
+
+    if (product.type === "combo" && !comboMap.has(variant.id)) {
+      issues.push(`${product.name} (${variant.name}) is unavailable.`);
+      unavailableLines.push({ variantId: item.variantId, name: product.name });
       continue;
     }
 
@@ -229,12 +283,16 @@ export async function validateCartOnServer(
   let couponRule: ActiveCouponRule | null = null;
   if (couponResult.data) {
     const c = couponResult.data;
-    const { data: couponTargets } = c.applies_to_all
-      ? { data: [] }
+    const { data: couponTargets, error: couponTargetError } = c.applies_to_all
+      ? { data: [], error: null }
       : await supabase
           .from("coupon_targets")
           .select("*")
           .eq("coupon_id", c.id);
+
+    if (couponTargetError) {
+      throw new AppError("DB_ERROR", "Failed to validate coupon eligibility.", 503);
+    }
 
     couponRule = {
       id: c.id,
@@ -271,8 +329,8 @@ export async function validateCartOnServer(
   const delivery = calculateDeliveryFee({
     fulfillment: input.fulfillment,
     subtotalAfterDiscounts: pricing.finalSubtotal,
-    pickupEnabled: store?.pickup_enabled ?? true,
-    homeDeliveryEnabled: store?.home_delivery_enabled ?? false,
+    pickupEnabled: store.pickup_enabled === true,
+    homeDeliveryEnabled: store.home_delivery_enabled === true,
     zone: zoneResult.data ?? null,
   });
 
@@ -306,25 +364,41 @@ export async function validateCartOnServer(
     };
   });
 
+  const grandTotal = pricing.finalSubtotal + delivery.deliveryCharge;
+  const quoteFingerprint = createHash("sha256").update(JSON.stringify({
+    fulfillment: input.fulfillment,
+    areaId: input.fulfillment === "delivery" ? input.areaId : null,
+    delivery,
+    subtotalAfterOffers: pricing.subtotalAfterAutomaticDiscount,
+    couponCode: pricing.couponCode,
+    couponDiscount: pricing.couponDiscountTotal,
+    grandTotal,
+    lines: lineDetails.map((line) => ({
+      variantId: line.variantId, quantity: line.quantity, originalPrice: line.originalUnitPrice,
+      sellingPrice: line.sellingUnitPrice, effectivePrice: line.effectiveUnitPrice,
+      offer: line.automaticDiscountName, total: line.lineTotal,
+    })),
+  })).digest("hex");
+
   return {
     pricing,
     totalSavings: lineDetails.reduce((sum, line) => sum + line.savingsAmount, pricing.couponDiscountTotal),
     delivery,
-    grandTotal: pricing.finalSubtotal + delivery.deliveryCharge,
-    orderingEnabled: store?.ordering_enabled ?? false,
+    grandTotal,
+    orderingEnabled: store.ordering_enabled ?? false,
     issues,
+    unavailableLines,
+    quoteFingerprint,
     lineDetails,
   };
 }
 
 export async function createWhatsappCheckout(input: CheckoutWhatsappInput) {
-  const supabase = await createClient();
-  const { data: store } = await supabase
-    .from("public_store_settings")
-    .select("*")
-    .maybeSingle();
+  const supabase = createPublicClient();
+  const settings = readCheckoutSettings(supabase);
+  const store = await settings;
 
-  if (!store?.ordering_enabled) {
+  if (!store.ordering_enabled) {
     throw new AppError(
       "ORDERING_DISABLED",
       "Online WhatsApp ordering is currently paused.",
@@ -340,7 +414,7 @@ export async function createWhatsappCheckout(input: CheckoutWhatsappInput) {
     );
   }
 
-  const validation = await validateCartOnServer(input);
+  const validation = await evaluateCart(input, supabase, settings);
   if (validation.issues.length > 0) {
     return {
       requiresReview: true as const,
@@ -351,17 +425,16 @@ export async function createWhatsappCheckout(input: CheckoutWhatsappInput) {
     };
   }
 
-  if (
-    input.acknowledgedTotal !== undefined &&
-    input.acknowledgedTotal !== validation.grandTotal
-  ) {
+  const totalChanged = input.acknowledgedTotal !== undefined && input.acknowledgedTotal !== validation.grandTotal;
+  const quoteChanged = input.acknowledgedQuote !== undefined && input.acknowledgedQuote !== validation.quoteFingerprint;
+  if (totalChanged || quoteChanged) {
     return {
       requiresReview: true as const,
-      reviewReason: "total_changed" as const,
+      reviewReason: totalChanged ? "total_changed" as const : "quote_changed" as const,
       requiresStoreConfirmation: true as const,
       ...validation,
       issues: [
-        "Prices or delivery charges changed since your last preview. Please review the updated total.",
+        "Your order prices, offers or delivery details changed. Review the updated summary before continuing.",
       ],
       message: null,
       whatsappUrl: null,

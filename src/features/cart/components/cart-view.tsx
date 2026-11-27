@@ -15,8 +15,9 @@ export function CartView() {
   const { state, hydrated, dispatch } = useCart();
   const { shopping, catalogue } = getDictionary(useLocale());
   const [couponInput, setCouponInput] = useState("");
-  const { validated, error, loading, retry } = useCartValidation(
+  const { validated, lastValidated, error, loading, retry } = useCartValidation(
     hydrated && state.items.length ? cartValidationBody(state.items, state.couponCode) : null,
+    180,
   );
 
   useEffect(() => {
@@ -46,10 +47,13 @@ export function CartView() {
     );
   }
 
+  const quantities = new Map(state.items.map(({ variantId, quantity }) => [variantId, quantity]));
+  const totalsStatus = loading ? catalogue.updatingTotals : error ? catalogue.lastCheckedSubtotal : undefined;
+
   return (
     <div className="space-y-6">
       {error && <InlineError><p>{error}</p><Button type="button" variant="outline" className="mt-2" onClick={retry}>Try again</Button></InlineError>}
-      {loading && <CartSkeleton />}
+      {loading && !lastValidated && <CartSkeleton />}
       {validated?.issues && validated.issues.length > 0 ? (
         <div
           role="alert"
@@ -61,8 +65,11 @@ export function CartView() {
         </div>
       ) : null}
 
-      {validated && <div className="divide-y divide-border rounded-xl border border-border bg-card">
-        {validated.lineDetails.map((line) => {
+      {lastValidated && <div className="divide-y divide-border rounded-xl border border-border bg-card">
+        {lastValidated.lineDetails.map((line) => {
+          const quantity = quantities.get(line.variantId);
+          if (quantity === undefined) return null;
+
           const productHref = line.productSlug ? `/products/${encodeURIComponent(line.productSlug)}` : null;
           const infoClassName = "flex min-w-0 flex-1 basis-full items-start gap-3 md:basis-56";
           const productInfo = (
@@ -128,14 +135,14 @@ export function CartView() {
                     dispatch({
                       type: "SET_QUANTITY",
                       variantId: line.variantId,
-                      quantity: line.quantity - 1,
+                      quantity: quantity - 1,
                     })
                   }
                 >
                   -
                 </Button>
                 <span className="w-8 text-center text-sm font-medium">
-                  {line.quantity}
+                  {quantity}
                 </span>
                 <Button
                   type="button"
@@ -147,7 +154,7 @@ export function CartView() {
                     dispatch({
                       type: "SET_QUANTITY",
                       variantId: line.variantId,
-                      quantity: line.quantity + 1,
+                      quantity: quantity + 1,
                     })
                   }
                 >
@@ -160,6 +167,15 @@ export function CartView() {
             </div>
           );
         })}
+        {(lastValidated.unavailableLines ?? []).map(({ variantId, name }) => quantities.has(variantId) && (
+          <div key={variantId} className="flex flex-wrap items-center justify-between gap-2 p-3 md:p-4">
+            <p className="text-sm text-muted-foreground">{name ?? catalogue.unavailableCartItem}</p>
+            <Button type="button" variant="outline" aria-label={`${catalogue.removeCartItem} ${name ?? catalogue.unavailableCartItem}`}
+              onClick={() => dispatch({ type: "REMOVE_ITEM", variantId })}>
+              {catalogue.removeCartItem}
+            </Button>
+          </div>
+        ))}
       </div>}
 
       <form
@@ -193,27 +209,29 @@ export function CartView() {
         ) : null}
       </form>
 
-      {validated ? (
+      {lastValidated ? (
         <div className="space-y-2 rounded-xl border border-border bg-card p-4 text-sm">
           <div className="flex justify-between">
-            <span className="text-muted-foreground">Subtotal after offers</span>
-            <span>₹{validated.pricing.subtotalAfterAutomaticDiscount}</span>
+            <span role="status" className="text-muted-foreground">
+              {totalsStatus ?? "Subtotal after offers"}
+            </span>
+            <span>₹{lastValidated.pricing.subtotalAfterAutomaticDiscount}</span>
           </div>
-          {validated.pricing.couponDiscountTotal > 0 ? (
+          {lastValidated.pricing.couponDiscountTotal > 0 ? (
             <div className="flex justify-between text-success-text">
-              <span>Coupon ({validated.pricing.couponCode})</span>
-              <span>-₹{validated.pricing.couponDiscountTotal}</span>
+              <span>Coupon ({lastValidated.pricing.couponCode})</span>
+              <span>-₹{lastValidated.pricing.couponDiscountTotal}</span>
             </div>
           ) : null}
-          {validated.totalSavings > 0 && (
+          {lastValidated.totalSavings > 0 && (
             <div className="flex justify-between font-medium text-primary">
               <span>Total savings</span>
-              <span>₹{validated.totalSavings}</span>
+              <span>₹{lastValidated.totalSavings}</span>
             </div>
           )}
           <div className="flex justify-between border-t border-border pt-2 text-base font-bold">
             <span>Estimated Subtotal</span>
-            <span>₹{validated.pricing.finalSubtotal}</span>
+            <span>₹{lastValidated.pricing.finalSubtotal}</span>
           </div>
         </div>
       ) : null}
@@ -229,11 +247,11 @@ export function CartView() {
         </Button>
 
         <div className="fixed inset-x-0 bottom-[var(--mobile-nav-height)] z-10 flex w-full items-center justify-between gap-2 border-t border-border bg-card px-4 py-2 md:static md:w-auto md:border-none md:bg-transparent md:p-0">
-        {validated && <div className="min-w-0 text-xs md:hidden">
-          <span className="block text-muted-foreground">{shopping.total}</span>
-          <strong className="text-base text-primary">₹{validated.pricing.finalSubtotal}</strong>
+        {lastValidated && <div className="min-w-0 text-xs md:hidden">
+          <span className="block text-muted-foreground">{totalsStatus ?? shopping.total}</span>
+          <strong className="text-base text-primary">₹{lastValidated.pricing.finalSubtotal}</strong>
         </div>}
-        {validated && <Link
+        {lastValidated && <Link
           href="/checkout"
           className="ml-auto inline-flex min-h-11 items-center justify-center rounded-lg bg-primary px-3 py-2 text-center text-sm font-medium text-primary-foreground transition-colors hover:bg-primary-hover md:px-6"
         >

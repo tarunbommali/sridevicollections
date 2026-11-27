@@ -87,6 +87,10 @@
     "inCart": "In cart",
     "addedToCart": "Added to cart.",
     "cartFull": "Your cart is full.",
+    "updatingTotals": "Updating totals…",
+    "lastCheckedSubtotal": "Last checked subtotal",
+    "unavailableCartItem": "Unavailable item",
+    "removeCartItem": "Remove",
     "noImage": "No image",
     "checkout": "Proceed to Checkout"
   },

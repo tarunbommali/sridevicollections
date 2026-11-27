@@ -798,6 +798,22 @@ export interface Database {
       };
     };
     Functions: {
+      set_admin_payment_qr: {
+        Args: { p_session_id: string | null; p_public_id: string | null; p_asset_id: string | null };
+        Returns: Database["public"]["Tables"]["store_settings"]["Row"];
+      };
+      replace_combo_components: {
+        Args: { p_combo_variant_id: string; p_components: Json };
+        Returns: Database["public"]["Tables"]["combo_components"]["Row"][];
+      };
+      create_admin_variant: {
+        Args: { p_product_id: string; p_variant: Json };
+        Returns: Database["public"]["Tables"]["product_variants"]["Row"];
+      };
+      update_product_image: {
+        Args: { p_image_id: string; p_patch: Json };
+        Returns: Database["public"]["Tables"]["product_images"]["Row"];
+      };
       save_admin_coupon: {
         Args: { p_id: string | null; p_patch: Json; p_products?: string[] | null; p_categories?: string[] | null };
         Returns: Database["public"]["Tables"]["coupons"]["Row"];

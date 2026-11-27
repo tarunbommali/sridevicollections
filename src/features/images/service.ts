@@ -1,4 +1,4 @@
-import { createClient } from "@/lib/server";
+import { createClient, createServiceRoleClient } from "@/lib/server";
 import { AppError } from "@/lib/errors/app-error";
 import {
   ALLOWED_IMAGE_FORMATS,
@@ -154,7 +154,7 @@ export async function createSignedUploadSession(params: {
     publicId: expectedPublicId,
     deliveryType:
       params.purpose === "payment_qr" ? "authenticated" : "upload",
-    uploadUrl: `https://api.cloudinary.com/v1_1/${cloudName}/image/upload`,
+    uploadUrl: `https://api.cloudinary.com/v1_1/${cloudName}/image/${params.purpose === "payment_qr" ? "authenticated" : "upload"}`,
   };
 }
 
@@ -262,41 +262,24 @@ export async function updateProductImage(
   },
 ): Promise<ProductImageRow> {
   const supabase = await createClient();
-  const { data: current, error: fetchError } = await supabase
-    .from("product_images")
-    .select("*")
-    .eq("id", imageId)
-    .maybeSingle();
-
-  if (fetchError) {
-    throw new AppError("DB_ERROR", "Failed to load image.", 500);
-  }
-  if (!current) {
-    throw new AppError("NOT_FOUND", "Image not found.", 404);
-  }
-
-  if (input.isPrimary) {
-    await supabase
-      .from("product_images")
-      .update({ is_primary: false })
-      .eq("product_id", current.product_id)
-      .eq("is_primary", true);
-  }
-
-  const patch: Database["public"]["Tables"]["product_images"]["Update"] = {};
+  const patch: Record<string, unknown> = {};
   if (input.isPrimary !== undefined) patch.is_primary = input.isPrimary;
   if (input.variantId !== undefined) patch.variant_id = input.variantId;
   if (input.altText !== undefined) patch.alt_text = input.altText;
 
-  const { data, error } = await supabase
-    .from("product_images")
-    .update(patch)
-    .eq("id", imageId)
-    .select("*")
-    .single();
+  const { data, error } = await supabase.rpc("update_product_image", {
+    p_image_id: imageId,
+    p_patch: patch as Database["public"]["Functions"]["update_product_image"]["Args"]["p_patch"],
+  });
 
-  if (error || !data) {
+  if (error) {
+    if (error.code === "P0002") {
+      throw new AppError("NOT_FOUND", "Image not found.", 404);
+    }
     throw new AppError("DB_ERROR", "Failed to update image.", 500);
+  }
+  if (!data) {
+    throw new AppError("NOT_FOUND", "Image not found.", 404);
   }
   return data;
 }
@@ -377,7 +360,7 @@ export async function runImageCleanupBatch(limit = 20): Promise<{
   completed: number;
   failed: number;
 }> {
-  const supabase = await createClient();
+  const supabase = createServiceRoleClient();
   const nowIso = new Date().toISOString();
 
   const { data: jobs, error } = await supabase

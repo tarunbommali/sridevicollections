@@ -11,7 +11,7 @@ import { cartReducer } from "@/features/cart/cart-context";
 const mockMaybeSingle = vi.fn();
 
 vi.mock("@/lib/server", () => ({
-  createClient: vi.fn(async () => ({
+  createPublicClient: vi.fn(() => ({
     from: () => ({
       select: () => ({
         maybeSingle: mockMaybeSingle,

@@ -22,6 +22,8 @@ Shop, Product Details, Cart and Checkout omit the storefront footer. The mobile 
 
 Shop, Product Details and Cart use layout-matched shimmer placeholders while loading. The placeholders stay static when reduced motion is enabled.
 
+The cart uses a placeholder on initial load. Quantity changes update the count immediately and keep the product rows, controls and checkout link visible. The last checked totals stay in place with a short status while the server recalculates them. Shop cards retain the cart icon after adding a unit.
+
 Shop streams its catalogue behind a loading placeholder. Catalogue cards request size-appropriate public Cloudinary images. Offscreen card images load lazily, and alternate images load on mouse hover. The storefront pauses announcement polling while the tab is hidden. Cart and Checkout can share a recent validation preview for matching inputs. Preparing a WhatsApp order checks prices, stock, and delivery on the server.
 
 Checkout places Back to cart and Send order on WhatsApp in the same row. On desktop, both buttons keep their natural width and align right. On mobile, the row stays in a sticky action bar above the bottom navigation, uses the navbar's horizontal padding, and stays within the checkout form.

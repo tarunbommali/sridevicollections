@@ -1,5 +1,6 @@
 import { createClient } from "@/lib/server";
 import { AppError } from "@/lib/errors/app-error";
+import { getExpiryStatus } from "@/features/inventory/service";
 import type { ComboComponentInput } from "@/features/combos/schemas";
 import type { Database } from "@/types/database.types";
 
@@ -8,13 +9,15 @@ export type ComboComponentRow =
 
 /**
  * Computes combo capacity per BR07: minimum floor(stock / required_quantity).
- * Returns 0 if no components or any component has unknown/inactive stock.
+ * Returns 0 if no components or any component has unknown/inactive/expired stock.
  */
 export function computeComboCapacity(
   components: Array<{
     stockQuantity: number | null;
     quantityRequired: number;
     isActive?: boolean;
+    requiresExpiry?: boolean;
+    expiryDate?: string | null;
   }>,
 ): number {
   if (components.length === 0) return 0;
@@ -24,7 +27,9 @@ export function computeComboCapacity(
     if (
       component.isActive === false ||
       component.stockQuantity === null ||
-      component.quantityRequired <= 0
+      component.quantityRequired <= 0 ||
+      (component.requiresExpiry &&
+        (!component.expiryDate || getExpiryStatus(component.expiryDate) === "expired"))
     ) {
       return 0;
     }
@@ -143,37 +148,31 @@ export async function replaceComboComponents(
     seen.add(comp.componentVariantId);
   }
 
-  const { error: deleteError } = await supabase
-    .from("combo_components")
-    .delete()
-    .eq("combo_variant_id", comboVariantId);
+  const { data, error } = await supabase.rpc("replace_combo_components", {
+    p_combo_variant_id: comboVariantId,
+    p_components: components.map((comp) => ({
+      component_variant_id: comp.componentVariantId,
+      quantity_required: comp.quantityRequired,
+    })),
+  });
 
-  if (deleteError) {
-    throw new AppError("DB_ERROR", "Failed to update combo components.", 500);
-  }
-
-  const { data, error: insertError } = await supabase
-    .from("combo_components")
-    .insert(
-      components.map((comp) => ({
-        combo_variant_id: comboVariantId,
-        component_variant_id: comp.componentVariantId,
-        quantity_required: comp.quantityRequired,
-      })),
-    )
-    .select("*");
-
-  if (insertError || !data) {
-    if (insertError?.message.includes("Nested combos")) {
+  if (error || !data) {
+    if (error?.message.includes("Nested combos")) {
       throw new AppError(
         "VALIDATION_ERROR",
         "Nested combos are not allowed.",
         400,
       );
     }
+    if (error?.code === "P0002") {
+      throw new AppError("NOT_FOUND", "Combo variant not found.", 404);
+    }
+    if (error?.code === "22023") {
+      throw new AppError("VALIDATION_ERROR", error.message, 400);
+    }
     throw new AppError(
       "DB_ERROR",
-      insertError?.message ?? "Failed to save combo components.",
+      error?.message ?? "Failed to save combo components.",
       400,
     );
   }

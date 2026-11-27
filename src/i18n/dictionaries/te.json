@@ -100,6 +100,10 @@
     "inCart": "కార్ట్‌లో ఉంది",
     "addedToCart": "కార్ట్‌లో చేర్చబడింది.",
     "cartFull": "మీ కార్ట్ నిండిపోయింది.",
+    "updatingTotals": "మొత్తం అప్‌డేట్ అవుతోంది…",
+    "lastCheckedSubtotal": "చివరిగా తనిఖీ చేసిన ఉపమొత్తం",
+    "unavailableCartItem": "అందుబాటులో లేని ఉత్పత్తి",
+    "removeCartItem": "తొలగించండి",
     "noImage": "చిత్రం లేదు",
     "checkout": "చెక్అవుట్‌కు వెళ్ళండి"
   },

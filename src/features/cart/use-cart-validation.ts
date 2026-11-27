@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ValidatedCartResponse } from "@/features/checkout/service";
 
 const PREVIEW_TTL_MS = 10_000;
@@ -20,17 +20,33 @@ export function cartValidationBody(
   });
 }
 
-export function useCartValidation(body: string | null) {
+export function useCartValidation(body: string | null, debounceMs = 0) {
   const [attempt, setAttempt] = useState(0);
-  const [result, setResult] = useState<{ body: string; attempt: number } & (
-    { data: ValidatedCartResponse; error?: never } | { data?: never; error: string }
-  )>();
+  const previousRequest = useRef<{ body: string; attempt: number }>(undefined);
+  const [result, setResult] = useState<{
+    body: string;
+    attempt: number;
+    data?: ValidatedCartResponse;
+    error?: string;
+  }>();
 
   useEffect(() => {
-    if (!body) return;
+    if (!body) {
+      previousRequest.current = undefined;
+      return;
+    }
+    const previous = previousRequest.current;
+    const delay = previous && previous.body !== body && previous.attempt === attempt ? debounceMs : 0;
+    previousRequest.current = { body, attempt };
     const controller = new AbortController();
-    const timeout = AbortSignal.timeout(15_000);
     async function validate(requestBody: string) {
+      const timeout = AbortSignal.timeout(15_000);
+      function reportError(error: string) {
+        if (!controller.signal.aborted) {
+          setResult((previous) => ({ body: requestBody, attempt, data: previous?.data, error }));
+        }
+      }
+
       if (attempt === 0 && recentPreview?.body === requestBody && recentPreview.expiresAt > Date.now()) {
         setResult({ body: requestBody, attempt, data: recentPreview.data });
         return;
@@ -43,7 +59,7 @@ export function useCartValidation(body: string | null) {
           signal: AbortSignal.any([controller.signal, timeout]),
         });
         if (response.status === 429) {
-          if (!controller.signal.aborted) setResult({ body: requestBody, attempt, error: "Please wait a moment before trying again." });
+          reportError("Please wait a moment before trying again.");
           return;
         }
         const json = await response.json();
@@ -56,21 +72,25 @@ export function useCartValidation(body: string | null) {
           setResult({ body: requestBody, attempt, data });
         }
       } catch {
-        if (!controller.signal.aborted) setResult({
-          body: requestBody, attempt,
-          error: timeout.aborted ? "Checking your cart took too long. Please try again."
+        reportError(
+          timeout.aborted ? "Checking your cart took too long. Please try again."
             : !navigator.onLine ? "You’re offline. Reconnect and try again."
             : "We couldn’t check your cart. Please try again.",
-        });
+        );
       }
     }
-    void validate(body);
-    return () => controller.abort();
-  }, [attempt, body]);
+    const timer = delay ? window.setTimeout(() => void validate(body), delay) : undefined;
+    if (!delay) void validate(body);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [attempt, body, debounceMs]);
 
   const current = result?.body === body && result.attempt === attempt ? result : undefined;
   return {
-    validated: current?.data,
+    validated: current?.error ? undefined : current?.data,
+    lastValidated: body ? result?.data : undefined,
     error: current?.error,
     loading: !!body && !current,
     retry: () => setAttempt((value) => value + 1),

@@ -1,5 +1,5 @@
 import { createClient } from "@/lib/server";
-import { AppError } from "@/lib/errors/app-error";
+import { readAllPages } from "@/lib/supabase/pagination";
 
 export interface DashboardMetrics {
   actualRevenueTotal: number;
@@ -80,30 +80,42 @@ export function computeDashboardMetrics(params: {
 
 export async function getAdminDashboardMetrics(): Promise<DashboardMetrics> {
   const supabase = await createClient();
-  const [
-    { data: revenueEntries, error: revErr },
-    { data: soldMovements, error: movErr },
-    { data: variants, error: varErr },
-  ] = await Promise.all([
-    supabase.from("revenue_entries").select("amount, voided_at"),
-    supabase
-      .from("stock_movements")
-      .select("sale_amount")
-      .eq("reason", "sold"),
-    supabase
-      .from("product_variants")
-      .select(
-        "stock_quantity, selling_price, purchase_cost, low_stock_threshold, is_active",
-      ),
+  const [revenueEntries, soldMovements, variants] = await Promise.all([
+    readAllPages(
+      (start, end) =>
+        supabase
+          .from("revenue_entries")
+          .select("amount, voided_at")
+          .order("id")
+          .range(start, end),
+      "Failed to load dashboard metrics.",
+    ),
+    readAllPages(
+      (start, end) =>
+        supabase
+          .from("stock_movements")
+          .select("sale_amount")
+          .eq("reason", "sold")
+          .order("id")
+          .range(start, end),
+      "Failed to load dashboard metrics.",
+    ),
+    readAllPages(
+      (start, end) =>
+        supabase
+          .from("product_variants")
+          .select(
+            "stock_quantity, selling_price, purchase_cost, low_stock_threshold, is_active",
+          )
+          .order("id")
+          .range(start, end),
+      "Failed to load dashboard metrics.",
+    ),
   ]);
 
-  if (revErr || movErr || varErr) {
-    throw new AppError("DB_ERROR", "Failed to load dashboard metrics.", 500);
-  }
-
   return computeDashboardMetrics({
-    revenueEntries: revenueEntries ?? [],
-    soldMovements: soldMovements ?? [],
-    variants: variants ?? [],
+    revenueEntries,
+    soldMovements,
+    variants,
   });
 }

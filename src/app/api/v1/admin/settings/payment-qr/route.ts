@@ -14,12 +14,16 @@ import {
   replacePaymentQr,
 } from "@/features/settings/service";
 
-export async function GET() {
+export async function GET(request: Request) {
   const auth = await requireActiveAdminApi();
   if (!auth.ok) return auth.response;
 
   try {
     const qr = await getAuthenticatedPaymentQr();
+    if (new URL(request.url).searchParams.has("download")) {
+      if (!qr.url) return apiError("NOT_FOUND", "No payment QR is configured.", 404, NO_STORE_HEADERS);
+      return new Response(null, { status: 303, headers: { ...NO_STORE_HEADERS, Location: qr.url } });
+    }
     return apiSuccess(qr, 200, NO_STORE_HEADERS);
   } catch (error) {
     return handleAdminApiError(error);
@@ -54,7 +58,7 @@ export async function DELETE() {
   if (!auth.ok) return auth.response;
 
   try {
-    await clearPaymentQr(auth.profile.id);
+    await clearPaymentQr();
     return apiSuccess({ removed: true }, 200, NO_STORE_HEADERS);
   } catch (error) {
     return handleAdminApiError(error);

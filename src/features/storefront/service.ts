@@ -1,6 +1,6 @@
 import { cacheLife, cacheTag } from "next/cache";
 import { connection } from "next/server";
-import { createClient, createPublicClient } from "@/lib/server";
+import { createPublicClient } from "@/lib/server";
 import { AppError } from "@/lib/errors/app-error";
 import { getExpiryStatus } from "@/features/inventory/service";
 import { computeComboCapacity } from "@/features/combos/service";
@@ -234,7 +234,7 @@ export function filterAndSortCatalogueItems(
   };
 }
 
-async function loadActiveDiscountRules(supabase: Awaited<ReturnType<typeof createClient>>): Promise<ActiveDiscountRule[]> {
+async function loadActiveDiscountRules(supabase: ReturnType<typeof createPublicClient>): Promise<ActiveDiscountRule[]> {
   const [{ data: campaigns }, { data: targets }] = await Promise.all([
     supabase
       .from("discount_campaigns")
@@ -309,7 +309,8 @@ async function readCachedStoreInfo() {
 }
 
 export async function listPublicOffers() {
-  const supabase = await createClient();
+  await connection();
+  const supabase = createPublicClient();
   const nowMs = Date.now();
   const [{ data: discounts }, { data: coupons }] = await Promise.all([
     supabase
@@ -340,7 +341,7 @@ export async function listPublicOffers() {
 }
 
 async function loadComboCapacities(
-  supabase: Awaited<ReturnType<typeof createClient>>,
+  supabase: ReturnType<typeof createPublicClient>,
   variantIds: string[],
 ) {
   const capacities = new Map<string, number>();
@@ -354,8 +355,16 @@ async function loadComboCapacities(
   const componentIds = [...new Set(components.map((row) => row.component_variant_id))];
   const { data: variants } = await supabase
     .from("product_variants")
-    .select("id, stock_quantity, is_active")
+    .select("id, product_id, stock_quantity, is_active, expiry_date")
     .in("id", componentIds);
+  const compProductIds = [...new Set((variants ?? []).map((v) => v.product_id))];
+  const { data: compProducts } = compProductIds.length > 0
+    ? await supabase
+        .from("products")
+        .select("id, requires_expiry, status")
+        .in("id", compProductIds)
+    : { data: [] };
+  const productsById = new Map((compProducts ?? []).map((p) => [p.id, p]));
   const variantsById = new Map((variants ?? []).map((variant) => [variant.id, variant]));
   const rowsByCombo = new Map<string, typeof components>();
   for (const row of components) {
@@ -366,10 +375,13 @@ async function loadComboCapacities(
   for (const [id, rows] of rowsByCombo) {
     capacities.set(id, computeComboCapacity(rows.map((row) => {
       const component = variantsById.get(row.component_variant_id);
+      const compProduct = component ? productsById.get(component.product_id) : undefined;
       return {
         stockQuantity: component?.stock_quantity ?? null,
         quantityRequired: row.quantity_required,
-        isActive: component?.is_active ?? false,
+        isActive: Boolean(component?.is_active && compProduct?.status === "published"),
+        requiresExpiry: compProduct?.requires_expiry ?? false,
+        expiryDate: component?.expiry_date ?? null,
       };
     })));
   }
@@ -418,7 +430,8 @@ export async function listPublicCatalogue(
   query: Partial<CatalogueQuery>,
   categoriesPromise = listPublicCategories(),
 ) {
-  const supabase = await createClient();
+  await connection();
+  const supabase = createPublicClient();
   const category = query.category?.trim().toLowerCase();
   const scopedCategories = category
     ? (await categoriesPromise).filter((row) => row.slug.toLowerCase() === category).map((row) => row.id)
@@ -561,7 +574,8 @@ export async function listPublicCatalogue(
 export async function getPublicProductBySlug(
   slug: string,
 ): Promise<PublicProductDetail | null> {
-  const supabase = await createClient();
+  await connection();
+  const supabase = createPublicClient();
   const { data: product, error } = await supabase
     .from("products")
     .select("id, sku, name, slug, category_id, description, brand, type, is_featured, is_best_deal, is_clearance, requires_expiry, published_at")

@@ -331,19 +331,10 @@ export async function createAdminVariant(
     throw new AppError("VALIDATION_ERROR", "Published variants need verified stock and any required expiry date.", 400);
   }
 
-  if (input.isDefault) {
-    await supabase
-      .from("product_variants")
-      .update({ is_default: false })
-      .eq("product_id", productId)
-      .eq("is_default", true);
-  }
-
   const variantSku = input.sku?.toUpperCase() ?? generateSku("VAR");
-  const { data, error } = await supabase
-    .from("product_variants")
-    .insert({
-      product_id: productId,
+  const { data, error } = await supabase.rpc("create_admin_variant", {
+    p_product_id: productId,
+    p_variant: {
       sku: variantSku,
       name: input.name,
       attributes: input.attributes,
@@ -357,9 +348,8 @@ export async function createAdminVariant(
       expiry_date: input.expiryDate ?? null,
       is_default: input.isDefault,
       is_active: input.isActive,
-    })
-    .select("*")
-    .single();
+    },
+  });
 
   if (error || !data) {
     if (error?.code === "23514") {

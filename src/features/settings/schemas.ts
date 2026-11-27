@@ -18,6 +18,7 @@ export const updateStoreSettingsSchema = z.object({
 });
 
 export const setPaymentQrSchema = z.object({
+  sessionId: z.uuid(),
   publicId: z.string().trim().min(3).max(255),
   assetId: z.string().trim().min(3).max(255),
 });

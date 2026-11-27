@@ -178,4 +178,41 @@ describe("Phase 5 expiry, idempotency, and RPC checks", () => {
     expect(sql).toContain("revoke all on function public.adjust_stock");
     expect(sql).toContain("revoke all on function public.sell_combo");
   });
+
+  it("returns zero combo capacity when an expiry-tracked component is expired or missing expiry", () => {
+    expect(
+      computeComboCapacity([
+        { stockQuantity: 10, quantityRequired: 2, isActive: true, requiresExpiry: true, expiryDate: "2000-01-01" },
+      ]),
+    ).toBe(0);
+    expect(
+      computeComboCapacity([
+        { stockQuantity: 10, quantityRequired: 2, isActive: true, requiresExpiry: true, expiryDate: null },
+      ]),
+    ).toBe(0);
+    expect(
+      computeComboCapacity([
+        { stockQuantity: 10, quantityRequired: 2, isActive: true, requiresExpiry: true, expiryDate: "2099-12-31" },
+      ]),
+    ).toBe(5);
+  });
+
+  it("defines atomic admin write RPCs and combo component expiry SQL checks", () => {
+    const atomicSql = fs.readFileSync(
+      path.resolve(import.meta.dirname, "../../supabase/migrations/20261127080000_atomic_admin_writes.sql"),
+      "utf8",
+    );
+    expect(atomicSql).toContain("create or replace function public.replace_combo_components");
+    expect(atomicSql).toContain("create or replace function public.create_admin_variant");
+    expect(atomicSql).toContain("create or replace function public.update_product_image");
+    expect(atomicSql).toContain("revoke all on function public.replace_combo_components");
+
+    const comboExpirySql = fs.readFileSync(
+      path.resolve(import.meta.dirname, "../../supabase/migrations/20261127080100_combo_component_expiry.sql"),
+      "utf8",
+    );
+    expect(comboExpirySql).toContain("create or replace function public.get_combo_stock");
+    expect(comboExpirySql).toContain("create or replace function public.sell_combo");
+    expect(comboExpirySql).toContain("v_component.requires_expiry");
+  });
 });

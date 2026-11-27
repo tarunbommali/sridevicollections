@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
+import { PaymentQrManager } from "./payment-qr-manager";
 import type {
   DeliveryZoneRow,
   StoreSettingsRow,
@@ -166,6 +167,8 @@ export function SettingsManager({
 
         <Button type="submit">Save Settings</Button>
       </form>
+
+      <PaymentQrManager initiallyConfigured={Boolean(initialSettings.payment_qr_public_id && initialSettings.payment_qr_asset_id)} />
 
       <div className="space-y-4 rounded-xl border border-border bg-card p-6">
         <h2 className="text-base font-semibold text-foreground">

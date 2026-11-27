@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { Check, ShoppingCart } from "lucide-react";
+import { ShoppingCart } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { getDictionary, useLocale } from "@/components/shared/language-switcher";
 import { MAX_CART_LINES, useCart } from "@/features/cart/cart-context";
@@ -51,7 +51,6 @@ export function ProductCard({ product, eagerImage = false }: ProductCardProps) {
       : catalogue.addProductToCart.replace("{product}", product.name);
   const isLowStock = v.isAvailable && v.availableStock <= v.lowStockThreshold;
   const { referencePrice, savingsPerUnit, percentOff } = getDisplayDiscount(v.basePrice, v.effectivePrice, v.originalPrice);
-  const showCheck = v.isAvailable && (remaining === 0 || feedback === "added");
 
   return (
     <article className="flex min-w-0 flex-col overflow-hidden rounded-[10px] border border-border bg-card md:rounded-xl">
@@ -137,11 +136,7 @@ export function ProductCard({ product, eagerImage = false }: ProductCardProps) {
               title={buttonLabel}
               className="shrink-0 rounded-lg"
             >
-              {showCheck ? (
-                <Check className="size-4" aria-hidden="true" />
-              ) : (
-                <ShoppingCart className="size-4" aria-hidden="true" />
-              )}
+              <ShoppingCart className="size-4" aria-hidden="true" />
             </Button>
           </div>
         </form>

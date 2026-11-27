@@ -10,7 +10,7 @@ const confirmation = z.object({
 export async function readProductImport(request: Request, commit: boolean) {
   const length = Number(request.headers.get("content-length"));
   if (length > MAX_IMPORT_FILE_BYTES + 65536) {
-    throw new AppError("FILE_TOO_LARGE", "Import file exceeds the 10 MB limit.", 400);
+    throw new AppError("FILE_TOO_LARGE", "Import file exceeds the 4 MB limit.", 400);
   }
 
   let form: FormData;
@@ -24,7 +24,7 @@ export async function readProductImport(request: Request, commit: boolean) {
     throw new AppError("VALIDATION_ERROR", "Upload a .csv or .xlsx file.", 400);
   }
   if (file.size > MAX_IMPORT_FILE_BYTES) {
-    throw new AppError("FILE_TOO_LARGE", "Import file exceeds the 10 MB limit.", 400);
+    throw new AppError("FILE_TOO_LARGE", "Import file exceeds the 4 MB limit.", 400);
   }
 
   let operationId: string = crypto.randomUUID();

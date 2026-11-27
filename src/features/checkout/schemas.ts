@@ -16,7 +16,9 @@ export const validateCartSchema = z.object({
   items: z
     .array(cartLineInputSchema)
     .min(1, "Cart cannot be empty.")
-    .max(MAX_CART_LINES, `Cart cannot exceed ${MAX_CART_LINES} lines.`),
+    .max(MAX_CART_LINES, `Cart cannot exceed ${MAX_CART_LINES} lines.`)
+    .refine((items) => new Set(items.map(({ variantId }) => variantId.toLowerCase())).size === items.length,
+      "Each variant can appear only once in the cart."),
   couponCode: z.string().trim().max(32).nullable().optional(),
   fulfillment: z.enum(["pickup", "delivery"]).default("pickup"),
   areaId: z.string().uuid().nullable().optional(),
@@ -27,6 +29,7 @@ export const checkoutWhatsappSchema = validateCartSchema
     phone: z
       .string()
       .trim()
+      .max(32)
       .refine(
         (value) => value.replace(/\D/g, "").length >= 10,
         "Enter a valid 10-digit phone number.",
@@ -37,6 +40,7 @@ export const checkoutWhatsappSchema = validateCartSchema
     notes: z.string().trim().max(300).nullable().optional(),
     language: z.enum(["en", "te"]).default("en"),
     acknowledgedTotal: z.coerce.number().int().min(0).optional(),
+    acknowledgedQuote: z.string().regex(/^[a-f0-9]{64}$/).optional(),
   })
   .refine(
     (data) =>

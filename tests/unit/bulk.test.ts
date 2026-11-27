@@ -100,4 +100,15 @@ describe("Phase 9 SKU upsert & bulk image mapping", () => {
     expect(preview[2].status).toBe("limit_exceeded");
     expect(preview[3].status).toBe("unknown_sku");
   });
+
+  it("enforces a 4 MB spreadsheet import file limit compatible with Vercel payloads", async () => {
+    const { MAX_IMPORT_FILE_BYTES, parseSpreadsheetRows } = await import(
+      "@/features/imports/spreadsheet"
+    );
+    expect(MAX_IMPORT_FILE_BYTES).toBe(4 * 1024 * 1024);
+    const oversized = new ArrayBuffer(MAX_IMPORT_FILE_BYTES + 1);
+    await expect(parseSpreadsheetRows(oversized, "large.csv")).rejects.toThrow(
+      /4 MB/,
+    );
+  });
 });

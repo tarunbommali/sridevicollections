@@ -3,7 +3,9 @@ import { AppError } from "@/lib/errors/app-error";
 import {
   getCloudinaryConfig,
   signCloudinaryParams,
+  verifyCloudinaryAsset,
 } from "@/lib/cloudinary/server";
+import { validateVerifiedImageAsset } from "@/features/images/service";
 import type { Database } from "@/types/database.types";
 import type { z } from "zod";
 import type {
@@ -90,22 +92,22 @@ export async function updateAdminStoreSettings(
  */
 export async function getAuthenticatedPaymentQr() {
   const settings = await getAdminStoreSettings();
-  if (!settings.payment_qr_public_id) {
+  if (!settings.payment_qr_public_id || !settings.payment_qr_asset_id) {
     return { configured: false, url: null, publicId: null };
   }
 
-  const { cloudName, apiSecret } = getCloudinaryConfig();
-  const expiresAt = Math.floor(Date.now() / 1000) + 300;
-  const signature = signCloudinaryParams(
-    {
-      public_id: settings.payment_qr_public_id,
-      timestamp: expiresAt,
-      type: "authenticated",
-    },
-    apiSecret,
-  );
-
-  const url = `https://res.cloudinary.com/${cloudName}/image/authenticated/s--${signature.slice(0, 8)}--/${settings.payment_qr_public_id}`;
+  const { cloudName, apiKey, apiSecret } = getCloudinaryConfig();
+  const timestamp = Math.floor(Date.now() / 1000);
+  const params = {
+    asset_id: settings.payment_qr_asset_id,
+    timestamp: String(timestamp),
+    expires_at: String(timestamp + 300),
+    attachment: "true",
+  };
+  const query = new URLSearchParams({
+    ...params, api_key: apiKey, signature: signCloudinaryParams(params, apiSecret),
+  });
+  const url = `https://api.cloudinary.com/v1_1/${cloudName}/asset/download?${query}`;
   return {
     configured: true,
     url,
@@ -117,76 +119,52 @@ export async function getAuthenticatedPaymentQr() {
  * Replaces the private payment QR and audits the change (T42).
  */
 export async function replacePaymentQr(
-  params: { publicId: string; assetId: string },
+  params: { sessionId: string; publicId: string; assetId: string },
   adminId: string,
 ): Promise<StoreSettingsRow> {
   const supabase = await createClient();
-  const current = await getAdminStoreSettings();
-
-  if (current.payment_qr_public_id) {
-    await supabase.from("image_cleanup_jobs").insert({
-      public_id: current.payment_qr_public_id,
-      asset_id: current.payment_qr_asset_id,
-      delivery_type: "authenticated",
-      status: "pending",
-    });
+  const { data: session, error } = await supabase
+    .from("image_upload_sessions")
+    .select("expected_public_id, status, expires_at")
+    .eq("id", params.sessionId)
+    .eq("admin_id", adminId)
+    .eq("purpose", "payment_qr")
+    .maybeSingle();
+  if (error) throw new AppError("DB_ERROR", "Failed to read QR upload session.", 500);
+  if (!session || session.expected_public_id !== params.publicId ||
+    (session.status !== "completed" &&
+      (session.status !== "pending" || Date.parse(session.expires_at) <= Date.now()))) {
+    throw new AppError("VALIDATION_ERROR", "Use the signed upload session for this QR image.", 400);
   }
 
-  const { data, error } = await supabase
-    .from("store_settings")
-    .update({
-      payment_qr_public_id: params.publicId,
-      payment_qr_asset_id: params.assetId,
-    })
-    .eq("id", 1)
-    .select("*")
-    .single();
+  const asset = await verifyCloudinaryAsset(params.publicId, "authenticated");
+  if (asset.publicId !== params.publicId || asset.assetId !== params.assetId) {
+    throw new AppError("VALIDATION_ERROR", "The uploaded QR image does not match this session.", 400);
+  }
+  validateVerifiedImageAsset(asset);
+  return savePaymentQr(supabase, params.sessionId, asset.publicId, asset.assetId);
+}
 
+async function savePaymentQr(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  sessionId: string | null,
+  publicId: string | null,
+  assetId: string | null,
+) {
+  const { data, error } = await supabase.rpc("set_admin_payment_qr", {
+    p_session_id: sessionId, p_public_id: publicId, p_asset_id: assetId,
+  });
   if (error || !data) {
+    if (error?.code === "22023") throw new AppError("VALIDATION_ERROR", error.message, 400);
+    if (error?.code === "42501") throw new AppError("FORBIDDEN", "Active admin access required.", 403);
     throw new AppError("DB_ERROR", "Failed to save payment QR.", 500);
   }
-
-  await supabase.from("admin_audit_logs").insert({
-    admin_id: adminId,
-    action: "replace_payment_qr",
-    entity_type: "store_settings",
-    entity_id: "1",
-    previous_values: { payment_qr_public_id: current.payment_qr_public_id },
-    new_values: { payment_qr_public_id: data.payment_qr_public_id },
-  });
 
   return data;
 }
 
-export async function clearPaymentQr(adminId: string): Promise<void> {
-  const supabase = await createClient();
-  const current = await getAdminStoreSettings();
-
-  if (current.payment_qr_public_id) {
-    await supabase.from("image_cleanup_jobs").insert({
-      public_id: current.payment_qr_public_id,
-      asset_id: current.payment_qr_asset_id,
-      delivery_type: "authenticated",
-      status: "pending",
-    });
-  }
-
-  await supabase
-    .from("store_settings")
-    .update({
-      payment_qr_public_id: null,
-      payment_qr_asset_id: null,
-    })
-    .eq("id", 1);
-
-  await supabase.from("admin_audit_logs").insert({
-    admin_id: adminId,
-    action: "remove_payment_qr",
-    entity_type: "store_settings",
-    entity_id: "1",
-    previous_values: { payment_qr_public_id: current.payment_qr_public_id },
-    new_values: { payment_qr_public_id: null },
-  });
+export async function clearPaymentQr(): Promise<void> {
+  await savePaymentQr(await createClient(), null, null, null);
 }
 
 export async function listAdminDeliveryZones(): Promise<DeliveryZoneRow[]> {
