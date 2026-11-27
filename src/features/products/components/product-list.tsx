@@ -26,52 +26,58 @@ export function ProductList({
   const [error, setError] = useState<string | null>(null);
 
   const categoryMap = new Map(categories.map((c) => [c.id, c.name]));
+  const searchTerm = search.trim().toLowerCase();
 
   const filtered = products.filter((product) => {
     if (categoryFilter && product.category_id !== categoryFilter) return false;
     if (statusFilter !== "all" && product.status !== statusFilter) {
       return false;
     }
-    if (search.trim()) {
-      const q = search.trim().toLowerCase();
-      return (
-        product.name.toLowerCase().includes(q) ||
-        product.sku.toLowerCase().includes(q)
-      );
-    }
-    return true;
+    return !searchTerm ||
+      product.name.toLowerCase().includes(searchTerm) ||
+      product.sku.toLowerCase().includes(searchTerm) ||
+      product.variants.some((variant) => variant.sku.toLowerCase().includes(searchTerm));
   });
 
   async function handleStatusAction(id: string, action: ProductStatusAction) {
     setError(null);
-    const res = await fetch(`/api/v1/admin/products/${id}/status`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action }),
-    });
-    const json = await res.json();
-    if (!res.ok || !json.success) {
-      setError(json.error?.message ?? "Status update failed.");
-      return;
+    try {
+      const res = await fetch(`/api/v1/admin/products/${id}/status`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        setError(json.error?.message ?? "Status update failed.");
+        return;
+      }
+      setProducts((prev) =>
+        prev.map((item) =>
+          item.id === id ? { ...item, ...json.data.product } : item,
+        ),
+      );
+    } catch {
+      setError("Couldn’t confirm the status update. Refresh the list and check before trying again.");
     }
-    setProducts((prev) =>
-      prev.map((item) =>
-        item.id === id ? { ...item, ...json.data.product } : item,
-      ),
-    );
   }
 
   async function handleBulkAction(action: ProductStatusAction) {
     if (selectedIds.length === 0) return;
     setError(null);
-    const res = await fetch("/api/v1/admin/products/bulk-action", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ productIds: selectedIds, action }),
-    });
-    const json = await res.json();
-    if (!res.ok || !json.success) {
-      setError(json.error?.message ?? "Bulk action failed.");
+    try {
+      const res = await fetch("/api/v1/admin/products/bulk-action", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ productIds: selectedIds, action }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        setError(json.error?.message ?? "Bulk action failed.");
+        return;
+      }
+    } catch {
+      setError("Couldn’t confirm the bulk update. Refresh the list and check before trying again.");
       return;
     }
     try {
@@ -108,7 +114,7 @@ export function ProductList({
             type="search"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search by product name or SKU..."
+            placeholder="Search by name, product SKU, or variant SKU"
             aria-label="Search products"
             className="min-h-11 min-w-56 flex-1 rounded-lg border border-border bg-white px-3 text-sm"
           />

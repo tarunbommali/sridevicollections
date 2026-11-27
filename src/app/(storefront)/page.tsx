@@ -22,17 +22,7 @@ function getCollectionIcon(slug: string, name: string) {
   return Package;
 }
 
-export default async function StorefrontHomePage({
-  searchParams,
-}: {
-  searchParams: Promise<Record<string, string | string[] | undefined>>;
-}) {
-  const rawParams = await searchParams;
-  const flatParams: Record<string, string> = {};
-  for (const [k, v] of Object.entries(rawParams)) {
-    if (typeof v === "string") flatParams[k] = v;
-  }
-
+export default async function StorefrontHomePage() {
   const [catalogue, categories, store] = await Promise.all([
     listPublicCatalogue({ limit: 50 }),
     listPublicCategories(),
@@ -56,35 +46,36 @@ export default async function StorefrontHomePage({
       whatsappNumber={store?.whatsapp_number}
       contactNumber={store?.contact_number}
       openingHours={store?.opening_hours}
-      mobileCategories={categories}
-      selectedCategory={flatParams.category}
     >
       <div className="space-y-6 md:space-y-16">
-        <section aria-labelledby="home-hero-title" className="grid items-center border border-border bg-[#FBF6EF] px-5 py-4 text-[#99164D] sm:px-8 sm:py-6 lg:min-h-96">
-          <div className="mx-auto grid w-full max-w-[1050px] items-center gap-3 md:grid-cols-[minmax(0,16rem)_minmax(0,max-content)] md:justify-center md:gap-12 lg:grid-cols-[minmax(0,20.875rem)_minmax(0,max-content)] xl:gap-16">
-            <div className="min-w-0 text-center md:col-start-2 md:row-start-1 md:text-left">
+        <section aria-labelledby="home-hero-title" className="grid items-center bg-[#FBF6EF] px-4 py-4 text-[#99164D] max-md:rounded-[10px] md:border md:border-border md:px-8 md:py-6 lg:min-h-96">
+          <div className="mx-auto grid w-full max-w-[1050px] grid-cols-[minmax(0,11fr)_minmax(0,9fr)] items-center gap-2 md:grid-cols-[minmax(0,18rem)_minmax(0,max-content)] md:justify-center md:gap-10 lg:grid-cols-[minmax(0,24rem)_minmax(0,max-content)] xl:grid-cols-[minmax(0,27rem)_minmax(0,max-content)] xl:gap-14">
+            <div className="min-w-0 md:col-start-2 md:row-start-1">
               <HeroHeadline />
-              <p className="type-body-l mt-3 lg:mt-5">
+              <p className="mt-2 text-[13px] leading-snug sm:text-sm md:hidden">
+                <LocalizedText section="store" field="mobileHeroSubtitle" />
+              </p>
+              <p className="type-body-l mt-3 hidden md:block lg:mt-5">
                 <LocalizedText section="store" field="heroSubtitle" />
               </p>
               <Link
                 href="/shop"
-                className="mt-4 inline-flex min-h-11 items-center justify-center bg-[#99164D] px-6 py-2.5 text-sm font-medium text-white transition-colors hover:bg-secondary-foreground focus-visible:ring-2 focus-visible:ring-[#99164D] focus-visible:ring-offset-2 lg:mt-6"
+                className="mt-3 inline-flex min-h-11 items-center justify-center bg-[#99164D] px-3 py-2.5 text-sm font-medium text-white transition-colors hover:bg-secondary-foreground focus-visible:ring-2 focus-visible:ring-[#99164D] focus-visible:ring-offset-2 max-md:rounded-md md:mt-4 md:px-6 lg:mt-6"
               >
                 <BrowseShopLabel />
               </Link>
             </div>
-            <div className="min-w-0 md:col-start-1 md:row-start-1">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
+            <picture className="min-w-0 md:col-start-1 md:row-start-1">
+              <source media="(max-width: 767px)" srcSet="/home-hero-mobile.webp" width={480} height={358} />
               <img
                 src="/home-hero-illustration.png"
                 alt=""
-                width={1254}
-                height={1254}
+                width={1774}
+                height={887}
                 fetchPriority="high"
-                className="mx-auto h-auto max-h-24 w-auto max-w-full object-contain md:max-h-64 lg:max-h-[20.875rem]"
+                className="mx-auto h-auto w-full max-w-full md:aspect-[4/3] md:object-cover md:object-left"
               />
-            </div>
+            </picture>
           </div>
         </section>
 

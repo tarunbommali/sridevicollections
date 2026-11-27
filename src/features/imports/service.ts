@@ -26,6 +26,7 @@ const rowSchema = z.object({
   selling_unit: sellingUnitSchema.optional(),
   units_per_pack: integer.refine((value) => value > 0, "Use at least 1.").optional(),
   purchase_cost: integer.optional(),
+  selling_price: integer.optional(),
   original_price: integer.optional(),
   stock_quantity: integer.optional(),
   low_stock_threshold: integer.optional(),
@@ -74,7 +75,7 @@ export function validateImportRecords(records: SpreadsheetRow[]) {
       }
       if (!data.variant_sku && [
         data.variant_name, data.selling_unit, data.units_per_pack, data.purchase_cost,
-        data.original_price, data.stock_quantity, data.low_stock_threshold, data.expiry_date, data.image_filename,
+        data.selling_price, data.original_price, data.stock_quantity, data.low_stock_threshold, data.expiry_date, data.image_filename,
       ].some((value) => value !== undefined)) {
         rowErrors.push("variant_sku is required when variant fields are supplied.");
       }
@@ -96,6 +97,7 @@ export function validateImportRecords(records: SpreadsheetRow[]) {
       variantSku: cells.variant_sku ?? "",
       name: cells.name ?? "",
       category: cells.category ?? "",
+      sellingPrice: cells.selling_price ?? "",
       originalPrice: cells.original_price ?? "",
       stockQuantity: cells.stock_quantity ?? "",
       imageFilename: cells.image_filename ?? "",

@@ -32,7 +32,7 @@ it("rejects duplicate names, edits an existing variant, confirms removal and dis
   expect(fetch).not.toHaveBeenCalled();
 
   fireEvent.change(screen.getByLabelText("Variant name"), { target: { value: "Small" } });
-  fireEvent.change(screen.getByLabelText("Variant MRP"), { target: { value: "150" } });
+  fireEvent.change(screen.getByLabelText("Variant original price"), { target: { value: "150" } });
   fireEvent.change(screen.getByLabelText("Variant selling price"), { target: { value: "99" } });
   fireEvent.change(screen.getByLabelText("Variant stock quantity"), { target: { value: "0" } });
   fireEvent.click(screen.getByRole("button", { name: "Save Variant" }));

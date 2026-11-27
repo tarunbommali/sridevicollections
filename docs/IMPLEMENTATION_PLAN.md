@@ -6,9 +6,9 @@
 | 3 Catalogue admin | Categories, products, variants, publish/archive | Validated CRUD |
 | 4 Images | Signed upload, crop/compress, primary/reorder, cleanup | Asset verification tests |
 | 5 Inventory | Atomic stock RPC, history, expiry, combos | Concurrency/idempotency tests |
-| 6 Pricing | Central pricing, discounts, coupons, comparisons | Deterministic unit tests |
+| 6 Pricing | Central pricing, discounts, coupons, scheduled announcements, comparisons | Pricing tests and public announcement visibility checks |
 | 7 Storefront | Catalogue, search, filters, details | Responsive browsing |
-| 8 Checkout | Local cart, delivery, WhatsApp, ordering toggle | No persistent orders; revalidation |
+| 8 Checkout | Local cart, delivery, WhatsApp, ordering toggle, browser-local send confirmation | Server revalidation, pending recovery, one-time cart update |
 | 9 Bulk | Excel/CSV preview/commit, exports, bulk images | SKU and audit tests |
 | 10 Analytics | Dashboard, actual/estimated revenue, valuation | No double counting |
 | 11 QA | Telugu, accessibility, security, performance, E2E | Release gate |

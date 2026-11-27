@@ -8,50 +8,22 @@ import { EmptyState } from "@/components/shared/empty-state";
 import { useCart } from "@/features/cart/cart-context";
 import { CartSkeleton } from "./cart-skeleton";
 import { getDictionary, useLocale } from "@/components/shared/language-switcher";
-import type { ValidatedCartResponse } from "@/features/checkout/service";
+import { InlineError } from "@/components/feedback/inline-error";
+import { useCartValidation } from "@/features/cart/use-cart-validation";
 
 export function CartView() {
   const { state, hydrated, dispatch } = useCart();
   const { shopping, catalogue } = getDictionary(useLocale());
   const [couponInput, setCouponInput] = useState("");
-  const [validated, setValidated] = useState<ValidatedCartResponse | null>(
-    null,
-  );
-  const [loading, setLoading] = useState(false);
+  const { validated, error, loading, retry } = useCartValidation(hydrated && state.items.length ? JSON.stringify({
+    items: state.items, couponCode: state.couponCode, fulfillment: "pickup",
+  }) : null);
 
   useEffect(() => {
-    if (!hydrated || state.items.length === 0) {
-      return;
+    if (validated && state.items.some((item) => !item.productId)) {
+      dispatch({ type: "SET_PRODUCT_IDS", items: validated.lineDetails });
     }
-
-    let cancelled = false;
-    fetch("/api/v1/cart/validate", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        items: state.items,
-        couponCode: state.couponCode,
-        fulfillment: "pickup",
-      }),
-    })
-      .then((res) => res.json())
-      .then((json) => {
-        if (!cancelled && json.success) {
-          const result = json.data as ValidatedCartResponse;
-          setValidated(result);
-          if (state.items.some((item) => !item.productId)) {
-            dispatch({ type: "SET_PRODUCT_IDS", items: result.lineDetails });
-          }
-        }
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [state.items, state.couponCode, hydrated, dispatch]);
+  }, [state.items, validated, dispatch]);
 
   if (!hydrated) {
     return <CartSkeleton />;
@@ -76,6 +48,8 @@ export function CartView() {
 
   return (
     <div className="space-y-6">
+      {error && <InlineError><p>{error}</p><Button type="button" variant="outline" className="mt-2" onClick={retry}>Try again</Button></InlineError>}
+      {loading && <CartSkeleton />}
       {validated?.issues && validated.issues.length > 0 ? (
         <div
           role="alert"
@@ -87,7 +61,7 @@ export function CartView() {
         </div>
       ) : null}
 
-      <div className="divide-y divide-border rounded-xl border border-border bg-card">
+      {validated && <div className="divide-y divide-border rounded-xl border border-border bg-card">
         {(validated?.lineDetails ?? []).map((line) => (
           <div
             key={line.variantId}
@@ -170,7 +144,7 @@ export function CartView() {
             </div>
           </div>
         ))}
-      </div>
+      </div>}
 
       <form
         onSubmit={(e) => {
@@ -243,15 +217,13 @@ export function CartView() {
           <span className="block text-muted-foreground">{shopping.total}</span>
           <strong className="text-base text-primary">₹{validated.pricing.finalSubtotal}</strong>
         </div>}
-        <Link
+        {validated && <Link
           href="/checkout"
-          className={`ml-auto inline-flex min-h-11 items-center justify-center rounded-lg bg-primary px-3 py-2 text-center text-sm font-medium text-primary-foreground md:px-6 ${
-            loading ? "pointer-events-none opacity-60" : ""
-          }`}
+          className="ml-auto inline-flex min-h-11 items-center justify-center rounded-lg bg-primary px-3 py-2 text-center text-sm font-medium text-primary-foreground md:px-6"
         >
           <span className="md:hidden">{catalogue.checkout}</span>
           <span className="hidden md:inline">Proceed to Checkout</span>
-        </Link>
+        </Link>}
         </div>
         <div className="h-16 w-full md:hidden" aria-hidden="true" />
       </div>

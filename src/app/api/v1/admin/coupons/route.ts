@@ -1,4 +1,4 @@
-import { apiError, apiSuccess } from "@/lib/api/response";
+﻿import { apiError, apiSuccess } from "@/lib/api/response";
 import {
   handleAdminApiError,
   parseJsonBody,
@@ -41,7 +41,7 @@ export async function POST(request: Request) {
   }
 
   try {
-    const coupon = await createAdminCoupon(parsed.data, auth.profile.id);
+    const coupon = await createAdminCoupon(parsed.data);
     return apiSuccess({ coupon }, 201, NO_STORE_HEADERS);
   } catch (error) {
     return handleAdminApiError(error);

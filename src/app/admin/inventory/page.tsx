@@ -1,8 +1,5 @@
 import { requireActiveAdmin } from "@/features/auth/service";
-import {
-  listInventoryItems,
-  listStockMovements,
-} from "@/features/inventory/service";
+import { listInventoryItems } from "@/features/inventory/service";
 import { AdminShell } from "@/components/layouts/admin-shell";
 import { InventoryManager } from "@/features/inventory/components/inventory-manager";
 
@@ -10,10 +7,7 @@ export const instant = false;
 
 export default async function AdminInventoryPage() {
   const { user, profile } = await requireActiveAdmin();
-  const [items, movements] = await Promise.all([
-    listInventoryItems(),
-    listStockMovements(50),
-  ]);
+  const items = await listInventoryItems().catch(() => null);
 
   return (
     <AdminShell
@@ -25,11 +19,10 @@ export default async function AdminInventoryPage() {
         <div>
           <h1 className="text-2xl font-bold text-foreground">Inventory</h1>
           <p className="text-sm text-muted-foreground">
-            Atomic stock adjustments, low-stock alerts, expiry tracking, and
-            immutable movement history.
+            Manage product stock and track inventory changes.
           </p>
         </div>
-        <InventoryManager initialItems={items} initialMovements={movements} />
+        <InventoryManager initialItems={items} />
       </div>
     </AdminShell>
   );

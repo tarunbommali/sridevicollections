@@ -4,14 +4,12 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { Search, X } from "lucide-react";
-import { getDictionary, useLocale } from "./language-switcher";
 
 export function SearchModal() {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
   const router = useRouter();
-  const { shopping } = getDictionary(useLocale());
 
   useEffect(() => {
     if (!open) return;
@@ -37,14 +35,6 @@ export function SearchModal() {
 
   return (
     <>
-      <form role="search" onSubmit={handleSubmit} className="flex min-w-0 flex-1 rounded-full border border-border bg-background focus-within:border-primary md:hidden">
-        <input type="search" aria-label={shopping.search} placeholder={shopping.search}
-          value={query} onChange={(event) => setQuery(event.target.value)}
-          className="min-w-0 flex-1 rounded-l-full bg-transparent pl-2.5 text-base outline-none" />
-        <button type="submit" aria-label={shopping.search} className="grid size-11 shrink-0 place-items-center rounded-full text-primary">
-          <Search className="size-4" aria-hidden="true" />
-        </button>
-      </form>
       <button
         type="button"
         onClick={() => setOpen(true)}

@@ -486,6 +486,27 @@ export interface Database {
         };
         Relationships: [];
       };
+      announcements: {
+        Row: {
+          id: string;
+          title: string;
+          description: string | null;
+          title_te: string | null;
+          description_te: string | null;
+          starts_at: string;
+          ends_at: string | null;
+          show_countdown: boolean;
+          coupon_id: string | null;
+          cta_label: string | null;
+          cta_label_te: string | null;
+          cta_href: string | null;
+          is_dismissible: boolean;
+          is_active: boolean;
+        };
+        Insert: Partial<Database["public"]["Tables"]["announcements"]["Row"]> & { title: string; starts_at: string };
+        Update: Partial<Database["public"]["Tables"]["announcements"]["Row"]>;
+        Relationships: [];
+      };
       coupons: {
         Row: {
           id: string;
@@ -495,6 +516,7 @@ export interface Database {
           type: DiscountType;
           value: number;
           minimum_cart_value: number;
+          maximum_discount: number | null;
           applies_to_all: boolean;
           starts_at: string;
           ends_at: string;
@@ -512,6 +534,7 @@ export interface Database {
           type: DiscountType;
           value: number;
           minimum_cart_value?: number;
+          maximum_discount?: number | null;
           applies_to_all?: boolean;
           starts_at: string;
           ends_at: string;
@@ -529,6 +552,7 @@ export interface Database {
           type?: DiscountType;
           value?: number;
           minimum_cart_value?: number;
+          maximum_discount?: number | null;
           applies_to_all?: boolean;
           starts_at?: string;
           ends_at?: string;
@@ -774,6 +798,10 @@ export interface Database {
       };
     };
     Functions: {
+      save_admin_coupon: {
+        Args: { p_id: string | null; p_patch: Json; p_products?: string[] | null; p_categories?: string[] | null };
+        Returns: Database["public"]["Tables"]["coupons"]["Row"];
+      };
       update_admin_variant: {
         Args: { p_variant_id: string; p_patch: Json };
         Returns: Database["public"]["Tables"]["product_variants"]["Row"];
@@ -817,6 +845,16 @@ export interface Database {
           p_variant_id: string;
           p_reason: StockReason;
           p_quantity_change: number;
+          p_notes?: string | null;
+        };
+        Returns: Database["public"]["Tables"]["stock_movements"]["Row"];
+      };
+      set_counted_stock: {
+        Args: {
+          p_operation_id: string;
+          p_variant_id: string;
+          p_expected_quantity: number | null;
+          p_quantity: number;
           p_notes?: string | null;
         };
         Returns: Database["public"]["Tables"]["stock_movements"]["Row"];

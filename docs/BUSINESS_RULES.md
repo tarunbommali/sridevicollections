@@ -9,13 +9,13 @@
 | BR06 | Stock adjustments are manual, atomic, idempotent and audited. |
 | BR07 | Combo capacity is minimum floor(component stock / required quantity); aggregate shared demand across cart; no nested combos. |
 | BR08 | Automatic discount priority product > category > store; no stacking; same priority lowest effective price proposed. |
-| BR09 | One eligible coupon after automatic discount; coupon minimum evaluated before coupon, after automatic discount (proposed). |
+| BR09 | Apply one case-insensitive coupon after automatic discounts. Evaluate the coupon minimum against the items subtotal after automatic discounts. Apply the coupon only to eligible items and enforce its optional maximum discount. |
 | BR10 | Whole rupees; clamp discount to eligible amount; deterministic rounding and fixed coupon allocation. Admins maintain optional MRP and selling price separately per variant. Display whole percentages rounded down against the higher of MRP and regular selling price. |
 | BR11 | Delivery minimum and free threshold use subtotal after all discounts, excluding delivery. Pickup no fee/minimum. |
 | BR12 | Unsupported area pickup only when enabled; no slots. |
 | BR13 | Phone required; name optional; delivery address required for delivery. No persistent customer records. |
-| BR14 | Revalidate stock, expiry, price, coupon and delivery before WhatsApp; changes require review. |
-| BR15 | Customer manually sends message; store confirms; cart remains until user clears. No reservation or automatic deduction. |
+| BR14 | Revalidate stock, expiry, price, coupon and delivery before WhatsApp; changes require review. The order message shows per-unit prices and highlights the original and offer prices where there is a saving. |
+| BR15 | Customer manually sends the WhatsApp message and can mark the browser-local attempt as sent or cancelled. Pending and cancelled attempts keep the cart intact. A sent confirmation removes the snapshot quantities from the cart once. Store confirmation happens separately on WhatsApp. Stock changes remain manual. |
 | BR16 | Private QR shared manually after confirmation; verify actual transaction, not screenshot. Pickup may pay in store. |
 | BR17 | No negotiation or exchange; defective/incorrect items handled manually. |
 | BR18 | Competitor entries manually verified, identical/similar marked; unknown delivery not free; savings product-only. |

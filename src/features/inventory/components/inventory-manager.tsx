@@ -1,319 +1,239 @@
-"use client";
+﻿"use client";
 
-import { useState } from "react";
+import { useDeferredValue, useRef, useState } from "react";
+import { Search, SlidersHorizontal } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import type {
-  InventoryItemSummary,
-  StockMovementRow,
-} from "@/features/inventory/service";
-import type { StockReason } from "@/features/inventory/schemas";
+import type { InventoryItemSummary } from "@/features/inventory/service";
+import { inventoryInputClass } from "./inventory-dialog";
+import { InventoryItemLabel } from "./inventory-item-label";
+import { StockAdjustmentDialog } from "./stock-adjustment-dialog";
+import { StockHistoryDialog } from "./stock-history-dialog";
 
-interface InventoryManagerProps {
-  initialItems: InventoryItemSummary[];
-  initialMovements: StockMovementRow[];
+const PAGE_SIZE = 25;
+const stockOptions = {
+  all: "All stock", in: "In stock", low: "Low stock", out: "Out of stock", unknown: "Unknown stock",
+};
+const stockColors = {
+  in: "bg-emerald-50 text-emerald-800", low: "bg-amber-50 text-amber-800",
+  out: "bg-red-50 text-red-800", unknown: "bg-muted text-muted-foreground",
+};
+const expiryOptions = { all: "All expiry statuses", expiring_soon: "Expiring soon", expired: "Expired", none: "Not applicable" };
+const summary = [["all", "Total product variants"], ["low", "Low stock"], ["out", "Out of stock"], ["unknown", "Unknown stock"]] as const;
+type StockFilter = keyof typeof stockOptions;
+type ExpiryFilter = keyof typeof expiryOptions;
+
+function getStockStatus(item: InventoryItemSummary): Exclude<StockFilter, "all"> {
+  if (item.stockQuantity === null) return "unknown";
+  if (item.stockQuantity === 0) return "out";
+  return item.isLowStock ? "low" : "in";
 }
 
-export function InventoryManager({
-  initialItems,
-  initialMovements,
-}: InventoryManagerProps) {
-  const [items, setItems] = useState<InventoryItemSummary[]>(initialItems);
-  const [movements, setMovements] =
-    useState<StockMovementRow[]>(initialMovements);
-  const [filter, setFilter] = useState<"all" | "low_stock" | "expiring">("all");
-  const [selectedVariantId, setSelectedVariantId] = useState(
-    initialItems[0]?.variantId ?? "",
+export function InventoryManager({ initialItems }: { initialItems: InventoryItemSummary[] | null }) {
+  const [items, setItems] = useState(initialItems ?? []);
+  const [query, setQuery] = useState("");
+  const deferredQuery = useDeferredValue(query.trim().toLowerCase());
+  const [category, setCategory] = useState("");
+  const [stock, setStock] = useState<StockFilter>("all");
+  const [expiry, setExpiry] = useState<ExpiryFilter>("all");
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [page, setPage] = useState(1);
+  const [modal, setModal] = useState<{ item: InventoryItemSummary; type: "adjust" | "history" }>();
+  const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState(initialItems === null ? "Could not load inventory." : "");
+  const [notice, setNotice] = useState("");
+  const refreshingRef = useRef(false);
+  const workspace = useRef<HTMLHeadingElement>(null);
+  const trigger = useRef<HTMLElement | null>(null);
+  const categories = [...new Map(items.map((item) => [item.categoryId, item.categoryName]))]
+    .sort((a, b) => a[1].localeCompare(b[1]));
+  const counts = { all: items.length, in: 0, low: 0, out: 0, unknown: 0 };
+  for (const item of items) counts[getStockStatus(item)]++;
+  const matching = items.filter((item) =>
+    (!deferredQuery || [item.productName, item.productSku, item.variantSku, item.variantName]
+      .some((value) => value.toLowerCase().includes(deferredQuery))) &&
+    (!category || category === item.categoryId) &&
+    (stock === "all" || stock === getStockStatus(item)) &&
+    (expiry === "all" || (expiry === "none" ? !item.requiresExpiry : expiry === item.expiryStatus)),
   );
-  const [reason, setReason] = useState<StockReason>("new_stock");
-  const [quantityChange, setQuantityChange] = useState("");
-  const [notes, setNotes] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [submitting, setSubmitting] = useState(false);
+  const pageCount = Math.max(1, Math.ceil(matching.length / PAGE_SIZE));
+  const currentPage = Math.min(page, pageCount);
+  const start = (currentPage - 1) * PAGE_SIZE;
+  const visible = matching.slice(start, start + PAGE_SIZE);
+  const isFiltered = !!(query || category || stock !== "all" || expiry !== "all");
+  const adjustmentsAvailable = !refreshing && !error;
 
-  const visibleItems = items.filter((item) => {
-    if (filter === "low_stock") return item.isLowStock;
-    if (filter === "expiring") {
-      return (
-        item.expiryStatus === "expired" ||
-        item.expiryStatus === "expiring_soon"
-      );
-    }
-    return true;
-  });
+  function reset() {
+    setQuery("");
+    setCategory("");
+    setStock("all");
+    setExpiry("all");
+    setPage(1);
+  }
 
-  async function handleAdjust(event: React.FormEvent) {
-    event.preventDefault();
-    if (!selectedVariantId) return;
-    setError(null);
-    setSubmitting(true);
+  function open(item: InventoryItemSummary, type: "adjust" | "history", source: HTMLElement | null) {
+    if (type === "adjust" && !adjustmentsAvailable) return;
+    trigger.current = source;
+    setNotice("");
+    setModal({ item, type });
+  }
 
-    const selectedItem = items.find((i) => i.variantId === selectedVariantId);
-    const operationId = crypto.randomUUID();
+  function close() {
+    setModal(undefined);
+    requestAnimationFrame(() => {
+      const target = trigger.current;
+      if (target?.isConnected && !target.matches(":disabled")) target.focus();
+      else workspace.current?.focus();
+    });
+  }
 
+  async function refresh() {
+    if (refreshingRef.current) return;
+    refreshingRef.current = true;
+    setRefreshing(true);
+    setError("");
     try {
-      const res = await fetch("/api/v1/admin/inventory/adjust", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          operationId,
-          variantId: selectedVariantId,
-          reason,
-          quantityChange: Number(quantityChange),
-          notes: notes.trim() || null,
-          isComboSale: selectedItem?.productType === "combo",
-        }),
-      });
-      const json = await res.json();
-      if (!res.ok || !json.success) {
-        setError(json.error?.message ?? "Stock adjustment failed.");
-        return;
-      }
-
-      const [invRes, movRes] = await Promise.all([
-        fetch("/api/v1/admin/inventory"),
-        fetch("/api/v1/admin/inventory/movements"),
-      ]);
-      const [invJson, movJson] = await Promise.all([
-        invRes.json(),
-        movRes.json(),
-      ]);
-      if (invRes.ok && invJson.success) setItems(invJson.data.items);
-      if (movRes.ok && movJson.success) setMovements(movJson.data.movements);
-      setQuantityChange("");
-      setNotes("");
+      const response = await fetch("/api/v1/admin/inventory");
+      const data = await response.json();
+      if (!response.ok || !data.success) throw new Error("Inventory unavailable");
+      setItems(data.data.items);
     } catch {
-      setError("Network error while adjusting stock.");
+      setError("Could not refresh inventory. Retry to load the latest stock before making adjustments.");
     } finally {
-      setSubmitting(false);
+      refreshingRef.current = false;
+      setRefreshing(false);
     }
   }
 
   return (
-    <div className="space-y-6">
-      <form
-        onSubmit={handleAdjust}
-        className="space-y-4 rounded-xl border border-border bg-card p-6"
-      >
-        <h2 className="text-base font-semibold text-foreground">
-          Adjust Stock
-        </h2>
-        {error ? (
-          <div
-            role="alert"
-            className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive"
-          >
-            {error}
-          </div>
-        ) : null}
-
-        <div className="grid gap-4 sm:grid-cols-4">
-          <div className="sm:col-span-2">
-            <label
-              htmlFor="inv-variant"
-              className="block text-sm font-medium text-foreground"
-            >
-              Product Variant
-            </label>
-            <select
-              id="inv-variant"
-              value={selectedVariantId}
-              onChange={(e) => setSelectedVariantId(e.target.value)}
-              required
-              className="mt-1 min-h-11 w-full rounded-lg border border-border bg-white px-3 text-sm"
-            >
-              {items.map((item) => (
-                <option key={item.variantId} value={item.variantId}>
-                  {item.productName} — {item.variantName} ({item.variantSku})
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div>
-            <label
-              htmlFor="inv-reason"
-              className="block text-sm font-medium text-foreground"
-            >
-              Reason
-            </label>
-            <select
-              id="inv-reason"
-              value={reason}
-              onChange={(e) => setReason(e.target.value as StockReason)}
-              className="mt-1 min-h-11 w-full rounded-lg border border-border bg-white px-3 text-sm"
-            >
-              <option value="initial_stock">Initial Stock</option>
-              <option value="new_stock">New Stock (+)</option>
-              <option value="sold">Sold (-)</option>
-              <option value="damaged">Damaged (-)</option>
-              <option value="lost">Lost (-)</option>
-              <option value="expired">Expired (-)</option>
-              <option value="correction">Correction (+/-)</option>
-            </select>
-          </div>
-
-          <div>
-            <label
-              htmlFor="inv-qty"
-              className="block text-sm font-medium text-foreground"
-            >
-              Quantity Change
-            </label>
-            <input
-              id="inv-qty"
-              type="number"
-              value={quantityChange}
-              onChange={(e) => setQuantityChange(e.target.value)}
-              required
-              placeholder="e.g. 10 or -2"
-              className="mt-1 min-h-11 w-full rounded-lg border border-border bg-white px-3 text-sm"
-            />
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-end gap-4">
-          <div className="flex-1">
-            <label
-              htmlFor="inv-notes"
-              className="block text-sm font-medium text-foreground"
-            >
-              Notes (optional)
-            </label>
-            <input
-              id="inv-notes"
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              placeholder="Reason or supplier reference"
-              className="mt-1 min-h-11 w-full rounded-lg border border-border bg-white px-3 text-sm"
-            />
-          </div>
-          <Button type="submit" disabled={submitting || items.length === 0}>
-            {submitting ? "Applying..." : "Apply Adjustment"}
-          </Button>
-        </div>
-      </form>
-
-      <div className="space-y-3">
-        <div className="flex flex-wrap gap-2">
-          <Button
-            type="button"
-            size="sm"
-            variant={filter === "all" ? "default" : "outline"}
-            onClick={() => setFilter("all")}
-          >
-            All ({items.length})
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            variant={filter === "low_stock" ? "default" : "outline"}
-            onClick={() => setFilter("low_stock")}
-          >
-            Low Stock
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            variant={filter === "expiring" ? "default" : "outline"}
-            onClick={() => setFilter("expiring")}
-          >
-            Expiring / Expired
-          </Button>
-        </div>
-
-        <div className="overflow-x-auto rounded-xl border border-border bg-card">
-          <table className="w-full text-left text-sm">
-            <thead className="border-b border-border bg-muted/50 text-xs uppercase text-muted-foreground">
-              <tr>
-                <th className="px-4 py-3">Item</th>
-                <th className="px-4 py-3">SKU</th>
-                <th className="px-4 py-3">Stock</th>
-                <th className="px-4 py-3">Expiry</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border">
-              {visibleItems.map((item) => (
-                <tr key={item.variantId}>
-                  <td className="px-4 py-3">
-                    <p className="font-medium text-foreground">
-                      {item.productName}
-                    </p>
-                    <p className="text-xs text-muted-foreground">
-                      {item.variantName}
-                    </p>
-                  </td>
-                  <td className="px-4 py-3 font-mono text-xs">
-                    {item.variantSku}
-                  </td>
-                  <td className="px-4 py-3">
-                    {item.stockQuantity === null ? (
-                      <span className="text-muted-foreground">Unknown</span>
-                    ) : (
-                      <span
-                        className={
-                          item.isLowStock
-                            ? "font-semibold text-destructive"
-                            : "font-medium"
-                        }
-                      >
-                        {item.stockQuantity}
-                      </span>
-                    )}
-                  </td>
-                  <td className="px-4 py-3 text-xs">
-                    {item.expiryDate ?? "—"}
-                    {item.expiryStatus === "expired" ? (
-                      <span className="ml-2 rounded-full bg-destructive/10 px-2 py-0.5 text-destructive">
-                        Expired
-                      </span>
-                    ) : item.expiryStatus === "expiring_soon" ? (
-                      <span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-amber-800">
-                        Expiring soon
-                      </span>
-                    ) : null}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+    <div className="space-y-4">
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-3">
+        {summary.map(([value, label]) => (
+          <button key={value} type="button" aria-pressed={stock === value}
+            aria-label={`${label}, ${initialItems === null && error && items.length === 0 ? "unavailable" : counts[value]}`}
+            onClick={() => { setStock(value); setPage(1); }}
+            className={`min-w-0 rounded-lg border px-3 py-2.5 text-left hover:border-primary/60 focus-visible:outline-2 focus-visible:outline-primary ${stock === value ? "border-primary/60 bg-primary/5" : "border-border bg-card"}`}>
+            <span className="block text-xs font-medium text-muted-foreground">{label}</span>
+            <span className="block text-xl font-semibold tabular-nums">{initialItems === null && error && items.length === 0 ? "—" : counts[value]}</span>
+          </button>
+        ))}
       </div>
 
-      <div className="space-y-2">
-        <h2 className="text-base font-semibold text-foreground">
-          Recent Stock Movements
-        </h2>
-        <div className="overflow-x-auto rounded-xl border border-border bg-card">
-          <table className="w-full text-left text-sm">
-            <thead className="border-b border-border bg-muted/50 text-xs uppercase text-muted-foreground">
-              <tr>
-                <th className="px-4 py-3">Reason</th>
-                <th className="px-4 py-3">Change</th>
-                <th className="px-4 py-3">New Qty</th>
-                <th className="px-4 py-3">Notes</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border">
-              {movements.map((mov) => (
-                <tr key={mov.id}>
-                  <td className="px-4 py-3 capitalize">
-                    {mov.reason.replace("_", " ")}
-                  </td>
-                  <td className="px-4 py-3 font-mono">
-                    {mov.quantity_change > 0
-                      ? `+${mov.quantity_change}`
-                      : mov.quantity_change}
-                  </td>
-                  <td className="px-4 py-3 font-mono">{mov.new_quantity}</td>
-                  <td className="px-4 py-3 text-muted-foreground">
-                    {mov.notes ?? "—"}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+      <section aria-labelledby="inventory-items-heading" className="min-w-0 space-y-3">
+        <h2 id="inventory-items-heading" ref={workspace} tabIndex={-1} className="sr-only">Inventory items</h2>
+        <div className="flex flex-wrap items-end gap-2">
+          <label className="relative min-w-0 flex-1 lg:min-w-44">
+            <span className="sr-only">Search products by name or SKU</span>
+            <Search aria-hidden="true" className="pointer-events-none absolute top-3.5 left-3 size-4 text-muted-foreground" />
+            <input type="search" placeholder="Search name or SKU" className={`${inventoryInputClass} pl-9`}
+              value={query} onChange={(event) => { setQuery(event.target.value); setPage(1); }} />
+          </label>
+          <Button type="button" variant="outline" className="rounded-md px-3 normal-case tracking-normal lg:hidden"
+            aria-expanded={filtersOpen} aria-controls="inventory-filters" onClick={() => setFiltersOpen(!filtersOpen)}>
+            <SlidersHorizontal aria-hidden="true" /> Filters
+          </Button>
+          <div id="inventory-filters" className={`${filtersOpen ? "grid" : "hidden"} w-full grid-cols-2 items-end gap-2 lg:flex lg:w-auto`}>
+            <label className="min-w-0 text-xs font-medium">Category
+              <select className={`mt-1 max-w-48 ${inventoryInputClass}`} value={category}
+                onChange={(event) => { setCategory(event.target.value); setPage(1); }}>
+                <option value="">All categories</option>
+                {categories.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+              </select>
+            </label>
+            <label className="min-w-0 text-xs font-medium">Stock status
+              <select className={`mt-1 ${inventoryInputClass}`} value={stock}
+                onChange={(event) => { setStock(event.target.value as StockFilter); setPage(1); }}>
+                {Object.entries(stockOptions).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+              </select>
+            </label>
+            <label className="min-w-0 text-xs font-medium">Expiry status
+              <select className={`mt-1 ${inventoryInputClass}`} value={expiry}
+                onChange={(event) => { setExpiry(event.target.value as ExpiryFilter); setPage(1); }}>
+                {Object.entries(expiryOptions).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+              </select>
+            </label>
+            <Button type="button" variant="ghost" className="justify-self-start rounded-md px-2 normal-case tracking-normal text-primary"
+              disabled={!isFiltered} onClick={reset}>Reset filters</Button>
+          </div>
         </div>
-      </div>
+
+        <p aria-live="polite" className="text-sm text-muted-foreground">
+          {refreshing ? "Refreshing inventory…" : error ? "" : matching.length
+            ? `Showing ${start + 1}–${start + visible.length} of ${matching.length} matching items`
+            : "0 matching items"}
+        </p>
+        {notice && <p role="status" className="rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-900">{notice}</p>}
+        {error && <div className="flex flex-wrap items-center gap-2">
+          <p role="alert" className="text-sm text-destructive">{error}</p>
+          <Button type="button" variant="outline" size="sm" onClick={() => void refresh()}>Retry</Button>
+        </div>}
+        {!visible.length && !error && !refreshing && (
+          <p className="rounded-lg border border-border bg-card p-4 text-sm text-muted-foreground">
+            {isFiltered ? "No variants match these filters." : "There are no active variants to show."}
+          </p>
+        )}
+        {!!visible.length && (
+          <div className="rounded-lg border border-border bg-card">
+            <table role="table" aria-label="Product inventory" className="block w-full text-left text-sm xl:table">
+              <thead role="rowgroup" className="sr-only border-b border-border bg-muted/50 text-xs text-muted-foreground xl:not-sr-only xl:table-header-group">
+                <tr role="row">
+                  {["Product", "Category", "SKU", "Available stock", "Stock status", "Expiry date", "Actions"].map((label) => (
+                    <th role="columnheader" key={label} scope="col" className="px-2 py-2.5 first:pl-3">{label}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody role="rowgroup" className="block divide-y divide-border xl:table-row-group">
+                {visible.map((item) => {
+                  const status = getStockStatus(item);
+                  const action = item.productType === "combo" ? "Record combo sale" : item.stockQuantity === null ? "Set opening stock" : "Adjust stock";
+                  return (
+                    <tr role="row" key={item.variantId} className={`grid min-w-0 grid-cols-2 items-center gap-x-2 px-3 py-2 hover:bg-muted/30 xl:table-row xl:[&>td]:px-2 xl:[&>td]:py-1.5 xl:[&>td:first-child]:pl-3 ${adjustmentsAvailable ? "cursor-pointer" : ""}`}
+                      onClick={(event) => {
+                        if (!(event.target instanceof Element) || event.target.closest("button")) return;
+                        open(item, "adjust", event.currentTarget.querySelector("button"));
+                      }}>
+                      <td role="cell" className="col-span-2 min-w-0">
+                        <button type="button" className="min-h-11 w-full rounded-md text-left focus-visible:outline-2 focus-visible:outline-primary disabled:cursor-default"
+                          disabled={!adjustmentsAvailable} onClick={(event) => open(item, "adjust", event.currentTarget)}>
+                          <InventoryItemLabel item={item} />
+                        </button>
+                      </td>
+                      <td role="cell" className="min-w-0 wrap-anywhere text-xs text-muted-foreground">{item.categoryName}</td>
+                      <td role="cell" className="min-w-0 wrap-anywhere font-mono text-xs text-muted-foreground">{item.variantSku}</td>
+                      <td role="cell" className="mt-2 text-sm font-medium tabular-nums xl:mt-0">
+                        {item.stockQuantity === null ? "Stock not set" : `${item.stockQuantity} ${item.sellingUnit}${item.stockQuantity === 1 || item.sellingUnit === "dozen" ? "" : "s"}`}
+                      </td>
+                      <td role="cell" className="mt-2 xl:mt-0">
+                        <span className={`inline-block rounded px-2 py-0.5 text-xs ${stockColors[status]}`}>{stockOptions[status]}</span>
+                      </td>
+                      <td role="cell" className="col-span-2 mt-1 text-xs text-muted-foreground xl:mt-0">
+                        <span className="xl:hidden">Expiry </span>{item.expiryDate ?? (item.requiresExpiry ? "Date not set" : "—")}
+                        {item.expiryStatus === "expired" && <span className="ml-1 text-destructive">Expired</span>}
+                        {item.expiryStatus === "expiring_soon" && <span className="ml-1 text-amber-800">Expiring soon</span>}
+                      </td>
+                      <td role="cell" className="col-span-2 min-w-0">
+                        <div className="flex flex-wrap gap-x-2 xl:gap-x-1">
+                          <button type="button" disabled={!adjustmentsAvailable} onClick={(event) => open(item, "adjust", event.currentTarget)}
+                            className="min-h-11 rounded px-1 text-xs font-medium text-primary hover:underline focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-50">{action}</button>
+                          <button type="button" onClick={(event) => open(item, "history", event.currentTarget)}
+                            className="min-h-11 rounded px-1 text-xs text-muted-foreground hover:underline focus-visible:outline-2 focus-visible:outline-primary">View history</button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+        {pageCount > 1 && <nav aria-label="Inventory pages" className="flex flex-wrap items-center justify-between gap-2">
+          <Button type="button" variant="outline" disabled={currentPage === 1} onClick={() => setPage(currentPage - 1)}>Previous</Button>
+          <span className="text-sm text-muted-foreground">Page {currentPage} of {pageCount}</span>
+          <Button type="button" variant="outline" disabled={currentPage === pageCount} onClick={() => setPage(currentPage + 1)}>Next</Button>
+        </nav>}
+      </section>
+      {modal?.type === "adjust" && <StockAdjustmentDialog key={modal.item.variantId} item={modal.item} onClose={close}
+        onConflict={() => void refresh()} onSaved={() => { close(); setNotice("Stock updated."); void refresh(); }} />}
+      {modal?.type === "history" && <StockHistoryDialog key={modal.item.variantId} item={modal.item} onClose={close} />}
     </div>
   );
 }

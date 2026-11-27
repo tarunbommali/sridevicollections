@@ -3,7 +3,7 @@ import { StorefrontShell } from "@/components/layouts/storefront-shell";
 import { CatalogueBrowser } from "@/features/storefront/components/catalogue-browser";
 import { ShopSkeleton } from "@/features/storefront/components/shop-skeleton";
 import { MobileCategoryTiles } from "@/features/storefront/components/mobile-shopping";
-import { catalogueQuerySchema } from "@/features/storefront/schemas";
+import { catalogueQuerySchema, type CatalogueQuery } from "@/features/storefront/schemas";
 import {
   getPublicStoreInfo,
   listPublicCatalogue,
@@ -24,7 +24,7 @@ export default async function ShopPage({
   }
 
   const parsedQuery = catalogueQuerySchema.safeParse(flatParams);
-  const query = parsedQuery.success ? parsedQuery.data : {};
+  const query: Partial<CatalogueQuery> = parsedQuery.success ? parsedQuery.data : {};
   const browsingCategories = flatParams.view === "categories";
 
   const [catalogue, categories, store] = await Promise.all([
@@ -38,9 +38,8 @@ export default async function ShopPage({
       location={store?.address}
       whatsappNumber={store?.whatsapp_number}
       showFooter={false}
-      mobileCategories={categories}
-      selectedCategory={flatParams.category}
       browsingCategories={browsingCategories}
+      mobileShopSearch={browsingCategories ? undefined : query.search ?? ""}
     >
       {browsingCategories && <MobileCategoryTiles categories={categories} images={Object.fromEntries(
         catalogue.items.flatMap((item) => item.primaryImageUrl ? [[item.categorySlug, item.primaryImageUrl]] : []),

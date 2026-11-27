@@ -7,7 +7,7 @@ Admin: authentication, dashboard, products, variants, categories, images, invent
 ## Categories
 Jewellery; Hair Accessories; Bags & Purses; Gift Items; Home Decor; Household Items; Toys & Games; Stationery; Cosmetics; Party Supplies; Baby Care; Personal Care. No subcategories.
 ## Acceptance
-Guests can browse published products without login. Checkout validates current prices and stock; customer manually sends message; store confirms. No order or customer records, automatic stock deduction, payment gateway or automated WhatsApp API. Sale expiry returns products to normal pricing or next eligible offer. Store remains open.
+Guests can browse published products without login. Checkout validates current prices and stock. The customer manually sends the WhatsApp message and can record whether they sent or cancelled the attempt in their browser. The store confirms orders through WhatsApp. Order attempt snapshots stay on the customer’s device, and stock changes remain manual. Sale expiry returns products to normal pricing or the next eligible offer. The store remains open.
 ## Launch prerequisites
 Verify physical stock, prices, expiry, actual WhatsApp number, address, hours, payment QR and delivery villages. 67 preliminary product identifications are not verified inventory.
 

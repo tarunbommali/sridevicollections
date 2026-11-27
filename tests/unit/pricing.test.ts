@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 import {
+  buildDiscountRules,
   calculateCartPricing,
   computeCompetitorSavings,
   resolveAutomaticUnitDiscount,
@@ -9,6 +10,44 @@ import {
 } from "@/features/pricing/engine";
 
 const NOW_MS = Date.parse("2026-11-26T12:00:00+05:30");
+
+it("caps a case-insensitive coupon after automatic discounts on eligible products only", () => {
+  const result = calculateCartPricing({
+    items: [
+      { variantId: "v1", productId: "eligible", categoryId: "one", baseUnitPrice: 200, quantity: 1 },
+      { variantId: "v2", productId: "other", categoryId: "two", baseUnitPrice: 100, quantity: 1 },
+    ],
+    campaigns: [CAMPAIGNS[0]],
+    coupon: { id: "cap", name: "Capped coupon", code: "CAP", type: "percentage", value: 50, maximumDiscount: 30,
+      startsAt: "2026-11-01T00:00:00Z", endsAt: "2026-12-01T00:00:00Z", isActive: true,
+      minimumCartValue: 0, appliesToAll: false, productIds: ["eligible"], categoryIds: [] },
+    requestedCouponCode: " cap ",
+    nowMs: NOW_MS,
+  });
+  expect(result.subtotalAfterAutomaticDiscount).toBe(150);
+  expect(result.couponDiscountTotal).toBe(30);
+  expect(result.lines.map((line) => line.couponDiscountAmount)).toEqual([30, 0]);
+  expect(result.finalSubtotal).toBe(120);
+});
+
+it("maps discount targets to their own campaigns and keeps untargeted campaigns", () => {
+  const campaign = {
+    id: "product-offer", name: "Product offer", description: null, scope: "product",
+    type: "percentage", value: 10, starts_at: "2026-11-01", ends_at: "2026-12-01",
+    is_active: true, created_by: null, created_at: "2026-11-01", updated_at: "2026-11-01",
+  } as const;
+  const rules = buildDiscountRules([campaign, { ...campaign, id: "store-offer", scope: "store" }], [
+    { id: "one", discount_id: campaign.id, product_id: "p1", category_id: null },
+    { id: "two", discount_id: campaign.id, product_id: null, category_id: "c1" },
+    { id: "three", discount_id: "other", product_id: "p2", category_id: null },
+  ]);
+  expect(rules).toEqual([
+    { id: "product-offer", name: "Product offer", scope: "product", type: "percentage", value: 10,
+      startsAt: "2026-11-01", endsAt: "2026-12-01", isActive: true, productIds: ["p1"], categoryIds: ["c1"] },
+    { id: "store-offer", name: "Product offer", scope: "store", type: "percentage", value: 10,
+      startsAt: "2026-11-01", endsAt: "2026-12-01", isActive: true, productIds: [], categoryIds: [] },
+  ]);
+});
 
 const CAMPAIGNS: ActiveDiscountRule[] = [
   {

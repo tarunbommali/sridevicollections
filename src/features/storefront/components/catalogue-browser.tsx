@@ -260,7 +260,7 @@ export function CatalogueBrowser({
 
           {items.length === 0 ? (
             <EmptyState
-              title="No matching products"
+              title={activeCategory && !search ? "No products here yet" : "No products found"}
               description="Try clearing your search or selecting another collection."
               action={
                 <Button
@@ -268,7 +268,7 @@ export function CatalogueBrowser({
                   className="rounded-none"
                   onClick={() => router.push(basePath)}
                 >
-                  Reset filters
+                  Clear filters
                 </Button>
               }
             />

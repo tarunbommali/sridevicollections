@@ -3,10 +3,10 @@ import { AppError } from "@/lib/errors/app-error";
 import { getExpiryStatus } from "@/features/inventory/service";
 import { validateAggregateComponentDemand } from "@/features/combos/service";
 import {
+  buildDiscountRules,
   calculateCartPricing,
   getDisplayDiscount,
   type ActiveCouponRule,
-  type ActiveDiscountRule,
   type CartPricingSummary,
 } from "@/features/pricing/engine";
 import {
@@ -82,6 +82,7 @@ export async function validateCartOnServer(
           .from("coupons")
           .select("*")
           .eq("code", input.couponCode.trim().toUpperCase())
+          .eq("is_public", true)
           .maybeSingle()
       : Promise.resolve({ data: null, error: null }),
   ]);
@@ -222,35 +223,7 @@ export async function validateCartOnServer(
     }
   }
 
-  const targetByDiscount = new Map<
-    string,
-    { productIds: string[]; categoryIds: string[] }
-  >();
-  for (const t of discountTargets ?? []) {
-    const entry = targetByDiscount.get(t.discount_id) ?? {
-      productIds: [],
-      categoryIds: [],
-    };
-    if (t.product_id) entry.productIds.push(t.product_id);
-    if (t.category_id) entry.categoryIds.push(t.category_id);
-    targetByDiscount.set(t.discount_id, entry);
-  }
-
-  const discountRules: ActiveDiscountRule[] = (campaigns ?? []).map((c) => {
-    const t = targetByDiscount.get(c.id);
-    return {
-      id: c.id,
-      name: c.name,
-      scope: c.scope,
-      type: c.type,
-      value: c.value,
-      startsAt: c.starts_at,
-      endsAt: c.ends_at,
-      isActive: c.is_active,
-      productIds: t?.productIds ?? [],
-      categoryIds: t?.categoryIds ?? [],
-    };
-  });
+  const discountRules = buildDiscountRules(campaigns ?? [], discountTargets ?? []);
 
   let couponRule: ActiveCouponRule | null = null;
   if (couponResult.data) {
@@ -269,6 +242,7 @@ export async function validateCartOnServer(
       type: c.type,
       value: c.value,
       minimumCartValue: c.minimum_cart_value,
+      maximumDiscount: c.maximum_discount,
       appliesToAll: c.applies_to_all,
       startsAt: c.starts_at,
       endsAt: c.ends_at,
@@ -381,6 +355,7 @@ export async function createWhatsappCheckout(input: CheckoutWhatsappInput) {
   ) {
     return {
       requiresReview: true as const,
+      reviewReason: "total_changed" as const,
       requiresStoreConfirmation: true as const,
       ...validation,
       issues: [
@@ -404,6 +379,8 @@ export async function createWhatsappCheckout(input: CheckoutWhatsappInput) {
     lines: validation.lineDetails,
     subtotalAfterAutomaticDiscount:
       validation.pricing.subtotalAfterAutomaticDiscount,
+    productDiscountTotal: validation.totalSavings - validation.pricing.couponDiscountTotal,
+    totalSavings: validation.totalSavings,
     couponCode: validation.pricing.couponCode,
     couponDiscountTotal: validation.pricing.couponDiscountTotal,
     deliveryCharge: validation.delivery.deliveryCharge,

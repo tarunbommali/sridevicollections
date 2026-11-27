@@ -19,8 +19,12 @@ All public and admin endpoints use /api/v1. JSON success: {success:true,data:{}}
 | PATCH | /admin/products/:id/images/reorder |
 | GET POST DELETE | /admin/settings/payment-qr (signed upload protocol to be finalized) |
 | GET | /admin/import/template, /admin/export/products, /admin/export/stock-movements |
+| GET | /announcement |
+| POST, DELETE | /admin/announcements |
 | POST | /admin/import/preview, /admin/import/commit |
-Catalogue query: search, category, minPrice, maxPrice, inStock, featured, bestDeal, sort, page, limit (20 default proposed). Cart request: items [{variantId,quantity}], couponCode, fulfillment, areaId. Checkout adds phone, optional name, address for delivery, optional landmark/notes, language and acknowledged pricing snapshot. Response includes validated pricing, issues or message, whatsappUrl and requiresStoreConfirmation. Never trust client price. Stock adjustment accepts operationId, variantId, reason, quantity and notes; same idempotency key with conflicting payload rejected. Errors: 400 validation, 401 unauthenticated, 403 forbidden, 404 missing, 409 conflict, 429 rate limit, 502 upstream failure. Admin and checkout no-store.
+Catalogue query: search, category, minPrice, maxPrice, inStock, featured, bestDeal, sort, page, limit (20 default proposed). Cart request: items [{variantId,quantity}], couponCode, fulfillment, areaId. Checkout adds phone, optional name, address for delivery, optional landmark/notes, language and acknowledged pricing snapshot. Response includes validated pricing, issues or message, whatsappUrl and requiresStoreConfirmation. Never trust client price. Errors: 400 validation, 401 unauthenticated, 403 forbidden, 404 missing, 409 conflict, 429 rate limit, 502 upstream failure. Admin and checkout no-store.
+
+Stock adjustments accept `operationId`, `variantId`, and optional `notes`. Existing delta requests use `reason`, signed `quantityChange`, and optional `isComboSale`. Counted requests use `mode: "count"`, `quantity`, and `expectedQuantity`. Send `expectedQuantity: null` for opening stock. A changed stock count or conflicting idempotency key returns 409. Variant history accepts `variantId`, `limit`, and `offset`.
 
 Cart validation includes a public thumbnail, original and selling unit prices, the effective offer price, and savings for each item. Cart-wide savings include any applied coupon. Display savings leave the checkout total calculation unchanged.
 

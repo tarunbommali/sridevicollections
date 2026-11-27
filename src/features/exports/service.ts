@@ -39,7 +39,7 @@ export async function exportAllProducts(format: "csv" | "xlsx") {
       product.sku, product.name, categoryNames.get(product.category_id) ?? "",
       product.brand, product.description, variant?.sku ?? null, variant?.name ?? null,
       variant?.selling_unit ?? null, variant?.units_per_pack ?? null,
-      variant?.purchase_cost ?? null, variant?.original_price ?? null,
+      variant?.purchase_cost ?? null, variant?.selling_price ?? null, variant?.original_price ?? null,
       product.type === "combo" ? null : variant?.stock_quantity ?? null,
       variant?.low_stock_threshold ?? null, product.requires_expiry, variant?.expiry_date ?? null,
       product.is_featured, product.is_clearance, product.is_best_deal, product.status,

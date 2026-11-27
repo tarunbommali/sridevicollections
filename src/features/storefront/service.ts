@@ -3,12 +3,62 @@ import { AppError } from "@/lib/errors/app-error";
 import { getExpiryStatus } from "@/features/inventory/service";
 import { computeComboCapacity } from "@/features/combos/service";
 import {
+  buildDiscountRules,
   computeCompetitorSavings,
   isWithinOfferWindow,
   resolveAutomaticUnitDiscount,
   type ActiveDiscountRule,
 } from "@/features/pricing/engine";
 import type { CatalogueQuery } from "@/features/storefront/schemas";
+import type { Database } from "@/types/database.types";
+
+type PricedVariant = Pick<Database["public"]["Tables"]["product_variants"]["Row"],
+  "id" | "sku" | "name" | "attributes" | "stock_quantity" | "original_price" |
+  "selling_unit" | "units_per_pack" | "low_stock_threshold" | "expiry_date" | "is_default"
+> & { selling_price: number };
+
+function projectVariant(
+  product: Pick<Database["public"]["Tables"]["products"]["Row"], "id" | "category_id" | "requires_expiry" | "type">,
+  variant: PricedVariant,
+  campaigns: ActiveDiscountRule[],
+  nowMs: number,
+  comboCapacities: ReadonlyMap<string, number>,
+): PublicVariantProjection {
+  const auto = resolveAutomaticUnitDiscount(
+    {
+      productId: product.id,
+      categoryId: product.category_id,
+      baseUnitPrice: variant.selling_price,
+    },
+    campaigns,
+    nowMs,
+  );
+  const expiryStatus = getExpiryStatus(variant.expiry_date);
+  const isExpired = product.requires_expiry && expiryStatus === "expired";
+  const rawStock = product.type === "combo"
+    ? comboCapacities.get(variant.id) ?? 0
+    : variant.stock_quantity ?? 0;
+  const availableStock = isExpired ? 0 : rawStock;
+
+  return {
+    id: variant.id,
+    sku: variant.sku,
+    name: variant.name,
+    attributes: (variant.attributes as Record<string, unknown> | null) ?? {},
+    basePrice: variant.selling_price,
+    effectivePrice: auto.effectiveUnitPrice,
+    discountName: auto.discountName,
+    originalPrice: variant.original_price,
+    availableStock,
+    isAvailable: availableStock > 0 && !isExpired,
+    isExpired,
+    sellingUnit: variant.selling_unit,
+    unitsPerPack: variant.units_per_pack,
+    lowStockThreshold: variant.low_stock_threshold,
+    expiryDate: variant.expiry_date,
+    isDefault: variant.is_default,
+  };
+}
 
 export interface PublicVariantProjection {
   id: string;
@@ -163,8 +213,7 @@ export function filterAndSortCatalogueItems(
   };
 }
 
-async function loadActiveDiscountRules(): Promise<ActiveDiscountRule[]> {
-  const supabase = await createClient();
+async function loadActiveDiscountRules(supabase: Awaited<ReturnType<typeof createClient>>): Promise<ActiveDiscountRule[]> {
   const [{ data: campaigns }, { data: targets }] = await Promise.all([
     supabase
       .from("discount_campaigns")
@@ -173,35 +222,7 @@ async function loadActiveDiscountRules(): Promise<ActiveDiscountRule[]> {
     supabase.from("discount_targets").select("*"),
   ]);
 
-  const targetByDiscount = new Map<
-    string,
-    { productIds: string[]; categoryIds: string[] }
-  >();
-  for (const t of targets ?? []) {
-    const entry = targetByDiscount.get(t.discount_id) ?? {
-      productIds: [],
-      categoryIds: [],
-    };
-    if (t.product_id) entry.productIds.push(t.product_id);
-    if (t.category_id) entry.categoryIds.push(t.category_id);
-    targetByDiscount.set(t.discount_id, entry);
-  }
-
-  return (campaigns ?? []).map((c) => {
-    const t = targetByDiscount.get(c.id);
-    return {
-      id: c.id,
-      name: c.name,
-      scope: c.scope,
-      type: c.type,
-      value: c.value,
-      startsAt: c.starts_at,
-      endsAt: c.ends_at,
-      isActive: c.is_active,
-      productIds: t?.productIds ?? [],
-      categoryIds: t?.categoryIds ?? [],
-    };
-  });
+  return buildDiscountRules(campaigns ?? [], targets ?? []);
 }
 
 function isMissingRelationError(error: {
@@ -340,7 +361,7 @@ export async function listPublicCatalogue(query: Partial<CatalogueQuery>) {
       .from("product_images")
       .select("id, product_id, secure_url, is_primary, display_order")
       .order("display_order", { ascending: true }),
-    loadActiveDiscountRules(),
+    loadActiveDiscountRules(supabase),
   ]);
 
   if (prodError) {
@@ -393,53 +414,10 @@ export async function listPublicCatalogue(query: Partial<CatalogueQuery>) {
     const prodVariants = variantsByProduct.get(product.id) ?? [];
     if (prodVariants.length === 0) continue;
 
-    const defaultVar =
-      prodVariants.find((v) => v.is_default) ?? prodVariants[0];
-
-    const projectedVariants: PublicVariantProjection[] = prodVariants.map(
-      (v) => {
-        const auto = resolveAutomaticUnitDiscount(
-          {
-            productId: product.id,
-            categoryId: product.category_id,
-            baseUnitPrice: v.selling_price,
-          },
-          campaigns,
-          nowMs,
-        );
-        const expiryStatus = getExpiryStatus(v.expiry_date);
-        const isExpired =
-          product.requires_expiry && expiryStatus === "expired";
-        const rawStock = product.type === "combo"
-          ? comboCapacities.get(v.id) ?? 0
-          : v.stock_quantity ?? 0;
-        const availableStock = isExpired ? 0 : rawStock;
-
-        return {
-          id: v.id,
-          sku: v.sku,
-          name: v.name,
-          attributes:
-            (v.attributes as Record<string, unknown> | null) ?? {},
-          basePrice: v.selling_price,
-          effectivePrice: auto.effectiveUnitPrice,
-          discountName: auto.discountName,
-          originalPrice: v.original_price,
-          availableStock,
-          isAvailable: availableStock > 0 && !isExpired,
-          isExpired,
-          sellingUnit: v.selling_unit,
-          unitsPerPack: v.units_per_pack,
-          lowStockThreshold: v.low_stock_threshold,
-          expiryDate: v.expiry_date,
-          isDefault: v.is_default,
-        };
-      },
+    const projectedVariants = prodVariants.map((variant) =>
+      projectVariant(product, variant, campaigns, nowMs, comboCapacities),
     );
-
-    const projectedDefault =
-      projectedVariants.find((v) => v.id === defaultVar.id) ??
-      projectedVariants[0];
+    const projectedDefault = projectedVariants.find((variant) => variant.isDefault) ?? projectedVariants[0];
     const hasStock = projectedVariants.some((v) => v.isAvailable);
 
     cards.push({
@@ -513,7 +491,7 @@ export async function getPublicProductBySlug(
       .eq("product_id", product.id)
       .eq("is_active", true)
       .order("last_verified_at", { ascending: false }),
-    loadActiveDiscountRules(),
+    loadActiveDiscountRules(supabase),
   ]);
 
   if (!category || !variants || variants.length === 0) {
@@ -531,42 +509,9 @@ export async function getPublicProductBySlug(
     (variant): variant is typeof variant & { selling_price: number } => variant.selling_price !== null,
   );
   if (!pricedVariants.length) return null;
-  const projectedVariants: PublicVariantProjection[] = pricedVariants.map((v) => {
-    const auto = resolveAutomaticUnitDiscount(
-      {
-        productId: product.id,
-        categoryId: product.category_id,
-        baseUnitPrice: v.selling_price,
-      },
-      campaigns,
-      nowMs,
-    );
-    const expiryStatus = getExpiryStatus(v.expiry_date);
-    const isExpired = product.requires_expiry && expiryStatus === "expired";
-    const rawStock = product.type === "combo"
-      ? comboCapacities.get(v.id) ?? 0
-      : v.stock_quantity ?? 0;
-    const availableStock = isExpired ? 0 : rawStock;
-
-    return {
-      id: v.id,
-      sku: v.sku,
-      name: v.name,
-      attributes: (v.attributes as Record<string, unknown> | null) ?? {},
-      basePrice: v.selling_price,
-      effectivePrice: auto.effectiveUnitPrice,
-      discountName: auto.discountName,
-      originalPrice: v.original_price,
-      availableStock,
-      isAvailable: availableStock > 0 && !isExpired,
-      isExpired,
-      sellingUnit: v.selling_unit,
-      unitsPerPack: v.units_per_pack,
-      lowStockThreshold: v.low_stock_threshold,
-      expiryDate: v.expiry_date,
-      isDefault: v.is_default,
-    };
-  });
+  const projectedVariants = pricedVariants.map((variant) =>
+    projectVariant(product, variant, campaigns, nowMs, comboCapacities),
+  );
 
   const defaultVariant =
     projectedVariants.find((v) => v.isDefault) ?? projectedVariants[0];

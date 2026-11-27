@@ -403,23 +403,25 @@ export function ProductEditor({
                 />
               </div>
               <div>
-                <label htmlFor="default-variant-mrp" className="block text-xs font-medium">MRP (₹, optional)</label>
-                <input id="default-variant-mrp" type="number" min={0} step={1}
-                  value={mrp} onChange={(event) => setMrp(event.target.value)}
-                  className="mt-1 min-h-11 w-full rounded-lg border border-border bg-white px-3 text-sm" />
-              </div>
-              <div>
-                <label className="block text-xs font-medium">
-                  Selling Price (₹)
+                <label htmlFor="default-variant-price" className="block text-xs font-medium">
+                  Selling price (₹)
                 </label>
                 <input
+                  id="default-variant-price"
                   type="number"
                   min={0}
+                  step={1}
                   value={sellingPrice}
                   onChange={(e) => setSellingPrice(e.target.value)}
                   required
                   className="mt-1 min-h-11 w-full rounded-lg border border-border bg-white px-3 text-sm"
                 />
+              </div>
+              <div>
+                <label htmlFor="default-variant-mrp" className="block text-xs font-medium">Original price (₹, optional)</label>
+                <input id="default-variant-mrp" type="number" min={0} step={1}
+                  value={mrp} onChange={(event) => setMrp(event.target.value)}
+                  className="mt-1 min-h-11 w-full rounded-lg border border-border bg-white px-3 text-sm" />
               </div>
               <div>
                 <label className="block text-xs font-medium">
@@ -540,8 +542,8 @@ export function ProductEditor({
               step={1}
               value={mrp}
               onChange={(event) => setMrp(event.target.value)}
-              placeholder="MRP (₹, optional)"
-              aria-label="Variant MRP"
+              placeholder="Original price (₹, optional)"
+              aria-label="Variant original price"
               className="min-h-11 min-w-0 rounded-lg border border-border bg-white px-3 text-sm"
             />
             <input

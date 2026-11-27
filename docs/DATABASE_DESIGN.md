@@ -1,5 +1,5 @@
 # Database design
-18 proposed application tables; UUID keys unless noted. Whole rupee integer prices, bigint aggregates, timestamptz timestamps, date expiry. Foreign keys and indexes on lookup/relationship columns.
+The application schema is defined by the files in `supabase/migrations/`. Prices use whole-rupee integers, aggregates use bigint, and expiry uses calendar dates.
 | Table | Principal fields |
 |---|---|
 | admin_profiles | id references auth.users, full_name, is_active |
@@ -22,10 +22,10 @@
 | admin_audit_logs | admin_id, action, entity_type, entity_id, previous_values, new_values, created_at |
 ## Enums and constraints
 Product status draft/published/unpublished/archived; type standard/combo; selling unit piece/pair/pack/dozen/set/combo; stock reason initial_stock/new_stock/sold/damaged/lost/expired/correction; discount type percentage/fixed_amount/fixed_price; scope product/category/store; comparison identical/similar. Stock nonnegative or null; unique operation_id + variant_id; no nested combos; positive component quantity; target XOR product/category; maximum four images enforced transactionally. One primary image when images exist. Archive preserves history.
-## RPC proposal
-is_admin, generate_product_sku, create_product, publish_product, bulk_publish_products, adjust_stock, sell_combo, get_combo_stock, register_product_image, get_checkout_snapshot, get_dashboard_metrics. Restrict execution and use fixed search paths. RLS on all tables; public safe projections, no raw private columns. No direct stock writes. Migrations: enums/auth, catalogue, inventory, promotions, settings/revenue, media/audit, indexes, RPC, grants/RLS, seed. SQL migrations remain to be implemented.
+## Database functions
+
+The app uses `adjust_stock`, `set_counted_stock`, and `sell_combo` for inventory changes. `update_admin_variant` records stock changes made through the variant editor. `import_products` and `register_product_image` handle atomic imports and image registration. Policies use `is_admin` to enforce active administrator access.
+
+The repository has no current application calls to `generate_product_sku`, `get_combo_stock`, or `public_product_variants`. Check hosted database usage and external clients before changing or removing these objects.
 
 Migration `20261126000013_product_import.sql` makes variant selling prices nullable and stores spreadsheet image filenames as variant references. The active-admin import RPC applies the batch and its stock movements in one transaction. It uses the existing audit log to identify safe retries.
-
-## Status and contract
-Planning specification, not implemented software. User-approved business scope takes precedence. Technical defaults in this consolidated edition are proposals: 20 products/page, 50 cart lines, 500 import rows, React Context + useReducer, ExcelJS + PapaParse, versioned /api/v1 routes, Supabase publishable key. Confirm these before coding. Never invent inventory, prices, contact details or delivery fees.

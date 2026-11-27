@@ -1,8 +1,12 @@
+import { getDisplayDiscount } from "@/features/pricing/engine";
+
 export interface WhatsAppOrderLine {
   productName: string;
   variantName: string;
   sku: string;
   quantity: number;
+  originalUnitPrice: number | null;
+  sellingUnitPrice: number;
   effectiveUnitPrice: number;
   lineTotal: number;
 }
@@ -19,6 +23,8 @@ export interface BuildWhatsAppMessageInput {
   notes?: string | null;
   lines: WhatsAppOrderLine[];
   subtotalAfterAutomaticDiscount: number;
+  productDiscountTotal?: number;
+  totalSavings?: number;
   couponCode: string | null;
   couponDiscountTotal: number;
   deliveryCharge: number;
@@ -37,10 +43,17 @@ export function buildWhatsAppOrderMessage(
     ? `*${input.storeName} — ఆర్డర్ అభ్యర్థన*`
     : `*${input.storeName} — Order Request*`;
 
-  const itemLines = input.lines.map(
-    (line, idx) =>
-      `${idx + 1}. ${line.productName} (${line.variantName}) [${line.sku}] x ${line.quantity} = ₹${line.lineTotal}`,
-  );
+  const itemLines = input.lines.map((line, idx) => {
+    const { referencePrice, savingsPerUnit } = getDisplayDiscount(
+      line.sellingUnitPrice, line.effectiveUnitPrice, line.originalUnitPrice,
+    );
+    const each = isTe ? "ఒక్కొక్కటి" : "each";
+    const price = savingsPerUnit > 0
+      ? `${isTe ? "అసలు ధర" : "Original price"}: ~₹${referencePrice}~ · ${isTe ? "ఆఫర్ ధర" : "Offer price"}: *₹${line.effectiveUnitPrice}* ${each}`
+      : `${isTe ? "ధర" : "Price"}: ₹${line.effectiveUnitPrice} ${each}`;
+
+    return `${idx + 1}. ${line.productName} (${line.variantName}) [${line.sku}] x ${line.quantity} = ₹${line.lineTotal}\n   ${price}`;
+  });
 
   const fulfillmentLabel =
     input.fulfillment === "pickup"
@@ -56,6 +69,7 @@ export function buildWhatsAppOrderMessage(
     "",
     ...itemLines,
     "",
+    ...(input.productDiscountTotal ? [`${isTe ? "ఉత్పత్తి తగ్గింపు" : "Product discounts"}: -₹${input.productDiscountTotal}`] : []),
     `${isTe ? "సబ్‌టోటల్" : "Subtotal"}: ₹${input.subtotalAfterAutomaticDiscount}`,
   ];
 
@@ -63,12 +77,14 @@ export function buildWhatsAppOrderMessage(
     lines.push(
       `${isTe ? "కూపన్" : "Coupon"} (${input.couponCode}): -₹${input.couponDiscountTotal}`,
     );
+    lines.push(`${isTe ? "కూపన్ తర్వాత ఉపమొత్తం" : "Subtotal after coupon"}: ₹${input.subtotalAfterAutomaticDiscount - input.couponDiscountTotal}`);
   }
 
   lines.push(
     `${isTe ? "డెలివరీ" : "Delivery"}: ${input.deliveryCharge === 0 ? (isTe ? "ఉచితం / ₹0" : "₹0") : `₹${input.deliveryCharge}`}`,
   );
   lines.push(`${isTe ? "మొత్తం" : "Total"}: *₹${input.grandTotal}*`);
+  if (input.totalSavings) lines.push(`${isTe ? "మొత్తం ఆదా" : "Total savings"}: ₹${input.totalSavings}`);
   lines.push("");
   lines.push(`${isTe ? "విధానం" : "Fulfillment"}: ${fulfillmentLabel}`);
   lines.push(`${isTe ? "ఫోన్" : "Phone"}: ${input.customerPhone}`);

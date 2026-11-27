@@ -1,4 +1,4 @@
-import type { DiscountScope, DiscountType } from "@/types/database.types";
+import type { Database, DiscountScope, DiscountType } from "@/types/database.types";
 
 export interface ActiveDiscountRule {
   id: string;
@@ -20,12 +20,41 @@ export interface ActiveCouponRule {
   type: DiscountType;
   value: number;
   minimumCartValue: number;
+  maximumDiscount?: number | null;
   appliesToAll: boolean;
   startsAt: string;
   endsAt: string;
   isActive: boolean;
   productIds: string[];
   categoryIds: string[];
+}
+
+type DiscountCampaign = Database["public"]["Tables"]["discount_campaigns"]["Row"];
+type DiscountTarget = Database["public"]["Tables"]["discount_targets"]["Row"];
+
+export function buildDiscountRules(
+  campaigns: readonly DiscountCampaign[],
+  targets: readonly DiscountTarget[],
+): ActiveDiscountRule[] {
+  const targetsByCampaign = new Map<string, Pick<ActiveDiscountRule, "productIds" | "categoryIds">>();
+  for (const target of targets) {
+    const group = targetsByCampaign.get(target.discount_id) ?? { productIds: [], categoryIds: [] };
+    if (target.product_id) group.productIds.push(target.product_id);
+    if (target.category_id) group.categoryIds.push(target.category_id);
+    targetsByCampaign.set(target.discount_id, group);
+  }
+
+  return campaigns.map((campaign) => ({
+    id: campaign.id,
+    name: campaign.name,
+    scope: campaign.scope,
+    type: campaign.type,
+    value: campaign.value,
+    startsAt: campaign.starts_at,
+    endsAt: campaign.ends_at,
+    isActive: campaign.is_active,
+    ...(targetsByCampaign.get(campaign.id) ?? { productIds: [], categoryIds: [] }),
+  }));
 }
 
 export interface PricedLineInput {
@@ -219,7 +248,7 @@ export function calculateCartPricing(params: {
   if (trimmedCode) {
     const coupon = params.coupon;
     if (!coupon || coupon.code.toUpperCase() !== trimmedCode) {
-      couponError = "Coupon code not found.";
+      couponError = "This coupon is invalid or no longer available.";
     } else if (!isWithinOfferWindow(coupon, nowMs)) {
       couponError = "This coupon has expired or is not currently active.";
     } else if (subtotalAfterAutomaticDiscount < coupon.minimumCartValue) {
@@ -261,6 +290,7 @@ export function calculateCartPricing(params: {
         }
 
         // Deterministic proportional allocation across eligible lines
+        couponDiscountTotal = Math.min(couponDiscountTotal, coupon.maximumDiscount ?? couponDiscountTotal);
         let remaining = couponDiscountTotal;
         for (let i = 0; i < eligibleLines.length; i++) {
           const line = eligibleLines[i];
@@ -277,6 +307,13 @@ export function calculateCartPricing(params: {
           line.couponDiscountAmount = Math.min(line.lineSubtotalAfterAuto, share);
           line.lineTotal = line.lineSubtotalAfterAuto - line.couponDiscountAmount;
           remaining -= line.couponDiscountAmount;
+        }
+        for (const line of eligibleLines) {
+          if (remaining === 0) break;
+          const extra = Math.min(remaining, line.lineTotal);
+          line.couponDiscountAmount += extra;
+          line.lineTotal -= extra;
+          remaining -= extra;
         }
       }
     }

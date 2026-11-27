@@ -1,7 +1,16 @@
 {
+  "footer": {
+    "visit": "Visit our store",
+    "directions": "Get directions",
+    "mapTitle": "Google Maps · Store location",
+    "hours": "Hours",
+    "description": "Browse products from Sridevi Collections and order on WhatsApp."
+  },
   "store": {
     "name": "Sridevi Collections",
     "heroHeadline": "Gifts for Every Occasion",
+    "mobileHeroSubtitle": "Discover gifts, accessories and everyday essentials.",
+    "mobileHeroCta": "Shop now",
     "heroSubtitle": "Shop gifts, accessories, and things you use every day.",
     "collections": "Collections",
     "exploreCollection": "Explore collection",

@@ -31,6 +31,13 @@ it("combines category, status and SKU search and can return to all categories", 
     product({ id: "three", name: "Gift Box", sku: "SLC-03", category_id: "gifts", status: "draft" }),
   ];
   const categories = [category("decor", "Home Decor"), category("gifts", "Gift Items")];
+  products[2].variants.push({
+    ...timestamps,
+    id: "variant-three", product_id: "three", sku: "SLC-03-V001", name: "Default",
+    attributes: {}, selling_price: null, import_image_filename: null, purchase_cost: null,
+    original_price: null, stock_quantity: null, selling_unit: "piece", units_per_pack: 1,
+    low_stock_threshold: 3, expiry_date: null, is_default: true, is_active: true,
+  });
   render(<ProductList initialProducts={products} categories={categories} />);
 
   const categoryFilter = screen.getByLabelText("Filter by category");
@@ -47,4 +54,9 @@ it("combines category, status and SKU search and can return to all categories", 
   fireEvent.change(categoryFilter, { target: { value: "" } });
   expect(screen.getByRole("link", { name: "Gift Box" })).toBeVisible();
   expect(screen.queryByRole("link", { name: "Flower Vase" })).not.toBeInTheDocument();
+
+  fireEvent.change(screen.getByLabelText("Search products"), { target: { value: "  slc-03-v001  " } });
+  expect(screen.getByRole("link", { name: "Gift Box" })).toBeVisible();
+  fireEvent.change(categoryFilter, { target: { value: "decor" } });
+  expect(screen.getByText("No products found.")).toBeVisible();
 });

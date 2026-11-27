@@ -2,15 +2,15 @@
 Mobile-first local retail catalogue with WhatsApp ordering and admin inventory management for **Sridevi Collections, Govindapuram, Srikakulam** (English / Telugu).
 
 ## Status
-Phases 1–11 are implemented and verified locally (`lint`, `typecheck`, 60 unit tests across 13 files, and `next build --webpack`). Phase 12 (remote infrastructure provisioning, verified physical inventory, and owner UAT) requires environment credentials and owner sign-off.
+The storefront and admin portal are implemented. Launch preparation includes verifying physical inventory, configuring the target environment, and completing owner acceptance testing.
 
 ## Stack
 Next.js 16 (App Router), TypeScript (strict), React 19, Tailwind CSS v4, shadcn/ui, Supabase (`@supabase/supabase-js`, `@supabase/ssr`), Cloudinary signed uploads, ExcelJS + PapaParse, Zod, Vitest, Playwright, GitHub Actions CI, and Vercel.
 
-Edit [storefront settings](src/config/storefront.ts) to update the default address, footer description, or Google Maps URLs. Leave the map URLs empty to generate them from the displayed address. A custom address supplied by the store settings is displayed as entered.
+Edit [storefront settings](src/config/storefront.ts) to update the default address or set verified Google Maps URLs. Empty map URLs fall back to an address search. A custom address supplied by the store settings is displayed as entered.
 
 ## Local Development Setup
-1. Install Node.js LTS and Git.
+1. Install Node.js 22 and Git, matching CI.
 2. Install dependencies:
    ```bash
    npm ci
@@ -21,7 +21,7 @@ Edit [storefront settings](src/config/storefront.ts) to update the default addre
    - `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`
    - `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`
    - `CRON_SECRET`
-4. Apply reviewed migrations in `supabase/migrations/` (`20261126000001` through `20261126000014`) to your development Supabase project (see [supabase/README.md](supabase/README.md)).
+4. Apply reviewed migrations in `supabase/migrations/` to your development Supabase project (see [supabase/README.md](supabase/README.md)).
 5. Provision your admin user in Supabase Auth and insert a matching active row in `public.admin_profiles`.
 6. Start the dev server:
    ```bash

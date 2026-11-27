@@ -1,16 +1,11 @@
-import { brand } from "@/lib/brand";
-
 export const storefront = {
   location: {
     shortAddress: "Govindapuram",
     fullAddress: "Govindapuram, Srikakulam, Andhra Pradesh 532218",
   },
   maps: {
-    // Leave these empty to generate both URLs from the displayed address.
+    // Set verified store map URLs here. Empty values fall back to an address search.
     embedUrl: "",
     directionsUrl: "",
-  },
-  footer: {
-    description: `Browse products from ${brand.name} and order on WhatsApp.`,
   },
 } as const;

@@ -48,7 +48,7 @@ it("shows a variant thumbnail and server-calculated prices, offer, and savings w
   expect(data.totalSavings).toBe(130);
   expect(data.grandTotal).toBe(170);
 
-  vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ json: async () => ({ success: true, data }) }));
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ success: true, data })));
   localStorage.setItem(CART_STORAGE_KEY, JSON.stringify({
     items: items.map((item) => ({ ...item, productId: "product" })),
     couponCode: "SAVE10",

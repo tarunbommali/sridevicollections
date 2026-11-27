@@ -14,7 +14,7 @@ const fixtures = {
   products: [{ id: "product", sku: "ITEM-1", name: "Test item", category_id: "category", status: "draft" }],
   product_variants: [{
     product_id: "product", sku: "VAR-1", name: "Standard", purchase_cost: null,
-    original_price: null, stock_quantity: 0, import_image_filename: "VAR-1.jpg",
+    selling_price: 80, original_price: null, stock_quantity: 0, import_image_filename: "VAR-1.jpg",
   }],
   categories: [{ id: "category", name: "Jewellery" }],
 };
@@ -37,7 +37,7 @@ describe("Product export HTTP flow", () => {
     expect(row.errors).toEqual([]);
     expect(row.values).toMatchObject({
       sku: "ITEM-1", variant_sku: "VAR-1", category: "Jewellery",
-      purchase_cost: "", original_price: "", stock_quantity: "0", image_filename: "VAR-1.jpg",
+      purchase_cost: "", selling_price: "80", original_price: "", stock_quantity: "0", image_filename: "VAR-1.jpg",
     });
   });
 

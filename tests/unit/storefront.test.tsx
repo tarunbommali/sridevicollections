@@ -1,13 +1,47 @@
 import { render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { catalogueQuerySchema } from "@/features/storefront/schemas";
 import {
   filterAndSortCatalogueItems,
+  getPublicProductBySlug,
+  listPublicCatalogue,
   type PublicProductCardItem,
 } from "@/features/storefront/service";
 import { CartProvider } from "@/features/cart/cart-context";
 import { ProductCard } from "@/features/storefront/components/product-card";
 import { PriceDisplay } from "@/components/shared/price-display";
+
+const { from } = vi.hoisted(() => ({ from: vi.fn() }));
+vi.mock("@/lib/server", () => ({ createClient: async () => ({ from }) }));
+
+it("shows the same default variant price and expiry on the catalogue and detail page", async () => {
+  const product = { id: "product", slug: "test-product", category_id: "category", type: "standard", requires_expiry: true };
+  const variants = [
+    { id: "other", product_id: product.id, is_default: false, stock_quantity: 4, selling_price: 100 },
+    { id: "default", product_id: product.id, is_default: true, stock_quantity: 5, selling_price: 200, expiry_date: "2000-01-01" },
+  ];
+  const rows: Record<string, unknown[]> = {
+    products: [product],
+    categories: [{ id: "category", name: "Gifts", slug: "gifts" }],
+    product_variants: variants,
+    discount_campaigns: [{ id: "discount", name: "Store offer", scope: "store", type: "percentage", value: 10,
+      starts_at: "2000-01-01T00:00:00Z", ends_at: "2100-01-01T00:00:00Z", is_active: true }],
+  };
+  from.mockImplementation((table: string) => {
+    const data = rows[table] ?? [];
+    const query = {
+      select: () => query, eq: () => query, order: () => query,
+      maybeSingle: async () => ({ data: data[0] ?? null, error: null }),
+      then: (resolve: (result: { data: unknown[]; error: null }) => unknown) => Promise.resolve({ data, error: null }).then(resolve),
+    };
+    return query;
+  });
+  const { items } = await listPublicCatalogue({});
+  const detail = await getPublicProductBySlug(product.slug);
+  expect(items[0].defaultVariant).toMatchObject({ id: "default", basePrice: 200, effectivePrice: 180, availableStock: 0, isExpired: true });
+  expect(detail?.defaultVariant).toEqual(items[0].defaultVariant);
+  expect(detail?.variants).toEqual(items[0].variants);
+});
 
 function makeCard(
   overrides: Partial<PublicProductCardItem> & {

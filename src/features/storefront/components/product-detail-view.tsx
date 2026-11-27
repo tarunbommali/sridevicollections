@@ -1,5 +1,7 @@
 "use client";
 
+import { CatalogueImage } from "./catalogue-image";
+
 import { useState } from "react";
 import Link from "next/link";
 import { ChevronDown, Minus, Plus, Share2, ShoppingBag } from "lucide-react";
@@ -108,10 +110,11 @@ export function ProductDetailView({
                   key={img.id}
                   className="aspect-[3/4] w-full overflow-hidden border border-border bg-muted"
                 >
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
+                  <CatalogueImage
+                    key={img.secureUrl}
                     src={img.secureUrl}
                     alt={img.altText ?? product.name}
+                    fallback={productLabels.noImageAvailable}
                     className="h-full w-full object-cover object-top"
                   />
                 </div>

@@ -12,26 +12,9 @@ function categoryHref(slug: string) {
   return `/shop?category=${encodeURIComponent(slug)}`;
 }
 
-export function MobileCategoryStrip({ categories, selected }: { categories: Category[]; selected?: string }) {
-  const { shopping } = getDictionary(useLocale());
-  return (
-    <nav aria-label={shopping.categories} className="flex gap-1 overflow-x-auto overscroll-x-contain border-t border-border px-3 [scrollbar-width:none] md:hidden">
-      {[{ id: "all", name: shopping.all, slug: "" }, ...categories].map(({ id, name, slug }) => {
-        const active = (selected ?? "") === slug;
-        return (
-          <Link key={id} href={slug ? categoryHref(slug) : "/shop"} aria-current={active ? "true" : undefined}
-            className={`flex min-h-11 shrink-0 items-center border-b-2 px-2 text-sm ${active ? "border-primary font-semibold text-primary" : "border-transparent text-muted-foreground"}`}>
-            {shopping.categoryNames[slug as keyof typeof shopping.categoryNames] ?? name}
-          </Link>
-        );
-      })}
-    </nav>
-  );
-}
-
 export function BrowseShopLabel() {
-  const { shopping } = getDictionary(useLocale());
-  return <><span className="md:hidden">{shopping.browse}</span><span className="hidden md:inline">Browse Shop</span></>;
+  const { store } = getDictionary(useLocale());
+  return <><span className="md:hidden">{store.mobileHeroCta}</span><span className="hidden md:inline">Browse Shop</span></>;
 }
 
 export function MobileCategoryTiles({ categories, images }: { categories: Category[]; images?: Record<string, string> }) {

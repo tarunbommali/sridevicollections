@@ -1,10 +1,15 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useRef, useState } from "react";
+import { X } from "lucide-react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/shared/empty-state";
+import { InlineError } from "@/components/feedback/inline-error";
 import { useCart } from "@/features/cart/cart-context";
+import { useCartValidation } from "@/features/cart/use-cart-validation";
+import { useOrderConfirmation } from "./order-confirmation";
+import { getOrderPriceBreakdown } from "@/features/checkout/local-orders";
 import type { DeliveryZoneRow } from "@/features/delivery/service";
 import type { ValidatedCartResponse } from "@/features/checkout/service";
 
@@ -21,7 +26,8 @@ export function CheckoutView({
   homeDeliveryEnabled,
   orderingEnabled,
 }: CheckoutViewProps) {
-  const { state, hydrated } = useCart();
+  const { state, hydrated, dispatch } = useCart();
+  const orderConfirmation = useOrderConfirmation();
   const [fulfillment, setFulfillment] = useState<"pickup" | "delivery">(
     pickupEnabled ? "pickup" : "delivery",
   );
@@ -32,33 +38,27 @@ export function CheckoutView({
   const [landmark, setLandmark] = useState("");
   const [notes, setNotes] = useState("");
   const [language, setLanguage] = useState<"en" | "te">("en");
-  const [validated, setValidated] = useState<ValidatedCartResponse | null>(
-    null,
-  );
+  const [couponInput, setCouponInput] = useState("");
+  const validationBody = hydrated && orderingEnabled && state.items.length ? JSON.stringify({
+    items: state.items, couponCode: state.couponCode, fulfillment,
+    areaId: fulfillment === "delivery" ? areaId || null : null,
+  }) : null;
+  const validation = useCartValidation(validationBody);
+  const [review, setReview] = useState<{ body: string | null; data: ValidatedCartResponse }>();
+  const validated = review && review.body === validationBody ? review.data : validation.validated;
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const [whatsappUrl, setWhatsappUrl] = useState<string | null>(null);
+  const requestInFlight = useRef(false);
+  const pricing = validated?.pricing;
+  const breakdown = validated ? getOrderPriceBreakdown(validated) : null;
+  const deliveryKnown = !!validated && (fulfillment === "pickup" || validated.delivery.eligible);
+  const otherIssues = validated?.issues.filter((issue) => issue !== pricing?.couponError) ?? [];
 
-  useEffect(() => {
-    if (!hydrated || state.items.length === 0) return;
-
-    fetch("/api/v1/cart/validate", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        items: state.items,
-        couponCode: state.couponCode,
-        fulfillment,
-        areaId: fulfillment === "delivery" ? areaId || null : null,
-      }),
-    })
-      .then((res) => res.json())
-      .then((json) => {
-        if (json.success) {
-          setValidated(json.data as ValidatedCartResponse);
-        }
-      });
-  }, [state.items, state.couponCode, fulfillment, areaId, hydrated]);
+  function changeCoupon(couponCode: string | null) {
+    setReview(undefined);
+    setError(null);
+    dispatch({ type: "SET_COUPON", couponCode });
+  }
 
   if (!hydrated) {
     return <p className="text-sm text-muted-foreground">Loading checkout...</p>;
@@ -100,14 +100,21 @@ export function CheckoutView({
 
   async function handleCheckout(event: React.FormEvent) {
     event.preventDefault();
+    if (orderConfirmation.pending) {
+      orderConfirmation.resume();
+      return;
+    }
+    if (requestInFlight.current || !validated || validated.issues.length) return;
+    requestInFlight.current = true;
     setError(null);
-    setWhatsappUrl(null);
     setSubmitting(true);
 
+    const timeout = AbortSignal.timeout(15_000);
     try {
       const res = await fetch("/api/v1/checkout/whatsapp", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        signal: timeout,
         body: JSON.stringify({
           items: state.items,
           couponCode: state.couponCode,
@@ -124,38 +131,39 @@ export function CheckoutView({
       });
       const json = await res.json();
       if (!res.ok || !json.success) {
-        setError(json.error?.message ?? "Checkout validation failed.");
+        setError(json.error?.code === "CONFIG_ERROR" || json.error?.code === "ORDERING_DISABLED"
+          ? "WhatsApp ordering is temporarily unavailable."
+          : res.status === 429 ? "Please wait a moment before trying again."
+          : res.status >= 500 ? "We couldn’t prepare your order. Please try again."
+          : json.error?.message ?? "Please check your checkout details and try again.");
         return;
       }
 
       if (json.data.requiresReview) {
-        setValidated(json.data);
-        setError(
-          json.data.issues?.[0] ??
-            "Please review updated prices or availability.",
-        );
+        const data = json.data as ValidatedCartResponse & { reviewReason?: string };
+        setReview({ body: validationBody, data: data.reviewReason === "total_changed" ? { ...data, issues: [] } : data });
+        if (data.reviewReason === "total_changed") {
+          setError(data.issues[0] ?? "Please review the updated total and try again.");
+        }
         return;
       }
 
-      setWhatsappUrl(json.data.whatsappUrl);
-      window.open(json.data.whatsappUrl, "_blank", "noopener,noreferrer");
+      orderConfirmation.begin({ ...json.data, language });
     } catch {
-      setError("Network error while preparing WhatsApp order.");
+      setError(timeout.aborted ? "Preparing your order took too long. Please try again."
+        : navigator.onLine ? "We couldn’t prepare your order. Please try again." : "You’re offline. Reconnect and try again.");
     } finally {
+      requestInFlight.current = false;
       setSubmitting(false);
     }
   }
 
   return (
     <form onSubmit={handleCheckout} className="space-y-6">
-      {error ? (
-        <div
-          role="alert"
-          className="rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive"
-        >
-          {error}
-        </div>
-      ) : null}
+      {error && <InlineError>{error}</InlineError>}
+      {validation.error && <InlineError><p>{validation.error}</p>
+        <Button type="button" variant="outline" className="mt-2" onClick={() => { setReview(undefined); validation.retry(); }}>Try again</Button>
+      </InlineError>}
 
       <div className="space-y-3 rounded-xl border border-border bg-card p-5">
         <h2 className="text-base font-semibold text-foreground">
@@ -316,47 +324,55 @@ export function CheckoutView({
         </div>
       </div>
 
-      {validated ? (
-        <div className="space-y-2 rounded-xl border border-border bg-card p-5 text-sm">
-          <div className="flex justify-between">
-            <span>Items Subtotal</span>
-            <span>₹{validated.pricing.finalSubtotal}</span>
+      {validation.loading && <p role="status" className="text-sm text-muted-foreground">Checking your cart…</p>}
+      {otherIssues.length > 0 ? <InlineError>
+        {otherIssues.map((issue, index) => <p key={index}>{issue}</p>)}
+        <Link href="/cart" className="mt-2 inline-block font-medium underline">Review cart</Link>
+      </InlineError> : null}
+      <section aria-labelledby="checkout-summary" className="space-y-3 rounded-xl border border-border bg-card p-4 text-sm sm:p-5">
+        <h2 id="checkout-summary" className="text-base font-semibold">Order summary</h2>
+        {breakdown && <dl className="space-y-2">
+          {breakdown.totalMrp !== null && <div className="flex justify-between gap-2"><dt>Total MRP</dt><dd>₹{breakdown.totalMrp}</dd></div>}
+          {breakdown.productDiscount > 0 && <div className="flex justify-between gap-2"><dt>Product discount</dt><dd className="text-emerald-800">−₹{breakdown.productDiscount}</dd></div>}
+          <div className="flex justify-between gap-2"><dt>Items subtotal</dt><dd>₹{breakdown.itemsSubtotal}</dd></div>
+          {breakdown.couponDiscount > 0 && <div className="flex justify-between gap-2"><dt>Coupon discount ({breakdown.couponCode})</dt><dd className="text-emerald-800">−₹{breakdown.couponDiscount}</dd></div>}
+        </dl>}
+        <div className="space-y-2 border-y border-border py-3">
+          <label htmlFor="checkout-coupon" className="font-medium">Have a coupon code?</label>
+          <div className="flex gap-2">
+            <input id="checkout-coupon" value={couponInput} maxLength={32} onChange={(event) => setCouponInput(event.target.value)}
+              onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); if (couponInput.trim() && !submitting) changeCoupon(couponInput); } }}
+              placeholder="Enter coupon code" className="min-h-11 min-w-0 flex-1 rounded-md border border-border px-3" />
+            <Button type="button" variant="outline" disabled={!couponInput.trim() || submitting} onClick={() => changeCoupon(couponInput)}>Apply</Button>
           </div>
-          <div className="flex justify-between">
-            <span>Delivery</span>
-            <span>₹{validated.delivery.deliveryCharge}</span>
-          </div>
-          <div className="flex justify-between border-t border-border pt-2 text-base font-bold">
-            <span>Total</span>
-            <span>₹{validated.grandTotal}</span>
-          </div>
+          {state.couponCode && <div className="flex flex-wrap items-center gap-x-2">
+            <span className="font-semibold">{pricing?.couponCode ?? state.couponCode}</span>
+            <Button type="button" size="icon" variant="ghost" aria-label="Remove coupon"
+              onClick={() => { setCouponInput(""); changeCoupon(null); }} disabled={submitting}><X aria-hidden="true" /></Button>
+          </div>}
+          {pricing?.couponError && <InlineError>{pricing.couponError}</InlineError>}
         </div>
-      ) : null}
+        {validated && <dl className="space-y-2">
+          <div className="flex justify-between gap-2"><dt>Delivery</dt><dd>{deliveryKnown ? `₹${validated.delivery.deliveryCharge}` : "To be confirmed"}</dd></div>
+          <div className="flex justify-between gap-2 border-t border-border pt-2 text-base font-semibold">
+            <dt>{deliveryKnown ? "Total" : "Total (excluding delivery)"}</dt><dd>₹{deliveryKnown ? validated.grandTotal : pricing?.finalSubtotal}</dd>
+          </div>
+          {validated.totalSavings > 0 && <div className="flex justify-between gap-2 rounded-md bg-emerald-50 px-3 py-2 font-medium text-emerald-900">
+            <dt>Your total savings</dt><dd>₹{validated.totalSavings}</dd>
+          </div>}
+        </dl>}
+      </section>
 
-      <Button
+      {orderConfirmation.pending ? <Button type="button" variant="whatsapp" size="lg" className="w-full"
+        onClick={orderConfirmation.resume}>Review WhatsApp confirmation</Button> : <Button
         type="submit"
         variant="whatsapp"
         size="lg"
         className="w-full"
-        disabled={submitting || (validated?.issues.length ?? 0) > 0}
+        disabled={submitting || !validated || validated.issues.length > 0}
       >
         {submitting ? "Preparing WhatsApp Message..." : "Send Order on WhatsApp"}
-      </Button>
-
-      {whatsappUrl ? (
-        <p className="text-center text-xs text-muted-foreground">
-          If WhatsApp did not open automatically,{" "}
-          <a
-            href={whatsappUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="font-medium text-primary underline"
-          >
-            tap here to open WhatsApp
-          </a>
-          . Your cart stays saved until you clear it.
-        </p>
-      ) : null}
+      </Button>}
     </form>
   );
 }

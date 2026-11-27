@@ -7,6 +7,7 @@ import {
   useReducer,
   useState,
 } from "react";
+import { readLocalOrders, type LocalOrder } from "@/features/checkout/local-orders";
 
 export const CART_STORAGE_KEY = "slc-cart-v1";
 export const MAX_CART_LINES = 50;
@@ -20,6 +21,7 @@ export interface LocalCartItem {
 export interface LocalCartState {
   items: LocalCartItem[];
   couponCode: string | null;
+  appliedOrderIds?: string[];
 }
 
 type CartAction =
@@ -29,6 +31,7 @@ type CartAction =
   | { type: "SET_QUANTITY"; variantId: string; quantity: number }
   | { type: "REMOVE_ITEM"; variantId: string }
   | { type: "SET_COUPON"; couponCode: string | null }
+  | { type: "APPLY_SENT_ORDER"; order: Pick<LocalOrder, "id" | "items"> }
   | { type: "CLEAR" };
 
 const INITIAL_STATE: LocalCartState = {
@@ -52,6 +55,7 @@ export function cartReducer(
           quantity: Math.min(999, item.quantity),
         })),
         couponCode: action.payload.couponCode ?? null,
+        appliedOrderIds: action.payload.appliedOrderIds,
       };
     case "ADD_ITEM": {
       const limit = Math.min(999, action.availableStock ?? 999);
@@ -125,8 +129,18 @@ export function cartReducer(
         ...state,
         couponCode: action.couponCode?.trim().toUpperCase() || null,
       };
+    case "APPLY_SENT_ORDER": {
+      if (state.appliedOrderIds?.includes(action.order.id)) return state;
+      const ordered = new Map(action.order.items.map((item) => [item.variantId, item.quantity]));
+      const items = state.items.flatMap((item) => {
+        const quantity = item.quantity - (ordered.get(item.variantId) ?? 0);
+        return quantity > 0 ? [{ ...item, quantity }] : [];
+      });
+      return { items, couponCode: items.length ? state.couponCode : null,
+        appliedOrderIds: [...(state.appliedOrderIds ?? []), action.order.id] };
+    }
     case "CLEAR":
-      return INITIAL_STATE;
+      return { ...INITIAL_STATE, appliedOrderIds: state.appliedOrderIds };
   }
 }
 
@@ -153,12 +167,17 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
             items: Array.isArray(parsed.items) ? parsed.items : [],
             couponCode:
               typeof parsed.couponCode === "string" ? parsed.couponCode : null,
+            appliedOrderIds: Array.isArray(parsed.appliedOrderIds)
+              ? parsed.appliedOrderIds.filter((id) => typeof id === "string") : undefined,
           },
         });
       }
     } catch {
       // Ignore malformed localStorage
     } finally {
+      for (const order of readLocalOrders()) {
+        if (order.status === "sent") dispatch({ type: "APPLY_SENT_ORDER", order });
+      }
       setHydrated(true);
     }
   }, []);

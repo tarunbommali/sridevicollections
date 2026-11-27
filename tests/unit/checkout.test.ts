@@ -131,6 +131,8 @@ describe("Phase 8 delivery & WhatsApp checkout", () => {
           variantName: "2.4",
           sku: "SLC-001",
           quantity: 1,
+          originalUnitPrice: 200,
+          sellingUnitPrice: 175,
           effectiveUnitPrice: 150,
           lineTotal: 150,
         },
@@ -142,9 +144,32 @@ describe("Phase 8 delivery & WhatsApp checkout", () => {
       grandTotal: 150,
     });
     expect(teMsg).toContain("ఆర్డర్ అభ్యర్థన");
+    expect(teMsg).toContain("అసలు ధర: ~₹200~ · ఆఫర్ ధర: *₹150* ఒక్కొక్కటి");
     expect(buildWhatsAppUrl("+91 98765-43210")).toBe("https://wa.me/919876543210");
     const url = buildWhatsAppUrl("+91 98765-43210", teMsg);
     expect(url.startsWith("https://wa.me/919876543210?text=")).toBe(true);
+  });
+
+  it("shows the original and offer unit prices only when there is a saving", () => {
+    const line = {
+      productName: "Pearl Bangles", variantName: "Default", sku: "SLC-001", quantity: 2,
+      originalUnitPrice: null, sellingUnitPrice: 175, effectiveUnitPrice: 150, lineTotal: 300,
+    };
+    const message = buildWhatsAppOrderMessage({
+      storeName: "Sridevi Collections", language: "en", fulfillment: "pickup",
+      areaName: null, customerPhone: "9876543210",
+      lines: [line, { ...line, effectiveUnitPrice: 175, lineTotal: 350 }],
+      subtotalAfterAutomaticDiscount: 650, couponCode: "SAVE", couponDiscountTotal: 50,
+      productDiscountTotal: 50, totalSavings: 100,
+      deliveryCharge: 0, grandTotal: 600,
+    });
+    expect(message).toContain("x 2 = ₹300\n   Original price: ~₹175~ · Offer price: *₹150* each");
+    expect(message).toContain("x 2 = ₹350\n   Price: ₹175 each");
+    expect(message).toContain("Coupon (SAVE): -₹50");
+    expect(message).toContain("Subtotal after coupon: ₹600");
+    expect(message).toContain("Product discounts: -₹50");
+    expect(message).toContain("Total savings: ₹100");
+    expect(message).toContain("Total: *₹600*");
   });
 
   it("retains cart state and enforces 50-line cap in cartReducer (T22)", () => {

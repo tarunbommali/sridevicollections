@@ -1,7 +1,9 @@
 # Supabase Migrations & Launch Setup
 
 ## 1. Apply Migrations
-Run the SQL files in `supabase/migrations/` in exact filename order (`20261126000001` through `20261126000014`), either via Supabase CLI:
+
+Promotions require `20261127060503_promotional_announcements.sql`. It adds scheduled announcements, a coupon discount cap, and an admin-only coupon save function that updates targets atomically. Run `psql -v ON_ERROR_STOP=1 -f tests/integration/promotions.sql` against a disposable database to check scheduling, permissions, and target rollback.
+Run the SQL files in `supabase/migrations/` in exact filename order, either via Supabase CLI:
 
 ```bash
 npx supabase login
@@ -12,7 +14,7 @@ npx supabase db push --remote
 
 or by running each file in order inside the Supabase SQL Editor.
 
-To verify the import transaction on a disposable local database with all migrations applied, run `psql -v ON_ERROR_STOP=1 -f tests/integration/product-import.sql` with your local connection configured.
+With all migrations applied to a disposable local database, verify the import transaction with `psql -v ON_ERROR_STOP=1 -f tests/integration/product-import.sql` and opening stock and corrections with `psql -v ON_ERROR_STOP=1 -f tests/integration/counted-stock.sql`. The inventory page requires the `counted_stock` migration for opening stock and corrections.
 
 ## 2. Provision Initial Admin
 1. Disable public signups in Supabase Auth settings.

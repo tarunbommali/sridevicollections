@@ -8,6 +8,7 @@ import { PriceDisplay } from "@/components/shared/price-display";
 import { getDictionary, useLocale } from "@/components/shared/language-switcher";
 import { MAX_CART_LINES, useCart } from "@/features/cart/cart-context";
 import type { PublicProductCardItem } from "@/features/storefront/service";
+import { CatalogueImage } from "./catalogue-image";
 
 interface ProductCardProps {
   product: PublicProductCardItem;
@@ -56,17 +57,16 @@ export function ProductCard({ product }: ProductCardProps) {
         <div className="relative aspect-[3/4] w-full overflow-hidden bg-muted">
           {product.primaryImageUrl ? (
             <>
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
+              <CatalogueImage
+                key={`primary:${product.primaryImageUrl}`}
                 src={product.primaryImageUrl}
                 alt={product.name}
-                className={`h-full w-full object-cover object-top transition-opacity duration-200 ${
-                  product.secondaryImageUrl ? "group-hover:opacity-0" : ""
-                }`}
+                fallback={catalogue.noImage}
+                className="h-full w-full object-cover object-top"
               />
               {product.secondaryImageUrl ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
+                <CatalogueImage
+                  key={`secondary:${product.secondaryImageUrl}`}
                   src={product.secondaryImageUrl}
                   alt={`${product.name} alternate view`}
                   className="absolute inset-0 h-full w-full object-cover object-top opacity-0 transition-opacity duration-200 group-hover:opacity-100"

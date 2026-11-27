@@ -145,6 +145,24 @@ describe("Phase 5 expiry, idempotency, and RPC checks", () => {
     expect(res.status).toBe(409);
   });
 
+  it("uses the counted-quantity RPC and returns a conflict for an outdated count", async () => {
+    mockRequireActiveAdminApi.mockResolvedValue({ ok: true });
+    mockRpc.mockResolvedValue({ data: null, error: { code: "40001", message: "Stock changed." } });
+    const body = {
+      operationId: "11111111-1111-4111-8111-111111111111",
+      variantId: "22222222-2222-4222-8222-222222222222",
+      mode: "count", expectedQuantity: null, quantity: 0,
+    };
+    const response = await postAdjustStock(new Request("http://localhost/admin/inventory/adjust", {
+      method: "POST", body: JSON.stringify(body),
+    }));
+    expect(response.status).toBe(409);
+    expect(mockRpc).toHaveBeenCalledWith("set_counted_stock", {
+      p_operation_id: body.operationId, p_variant_id: body.variantId,
+      p_expected_quantity: null, p_quantity: 0, p_notes: null,
+    });
+  });
+
   it("enforces deterministic row locking and no nested combos in inventory RPC migration", () => {
     const sql = fs.readFileSync(
       path.resolve(

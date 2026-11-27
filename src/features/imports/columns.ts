@@ -1,7 +1,7 @@
 export const importColumns = [
   "sku", "name", "category", "brand", "description", "variant_sku",
   "variant_name", "selling_unit", "units_per_pack", "purchase_cost",
-  "original_price", "stock_quantity", "low_stock_threshold", "requires_expiry",
+  "selling_price", "original_price", "stock_quantity", "low_stock_threshold", "requires_expiry",
   "expiry_date", "is_featured", "is_clearance", "is_best_deal", "status",
   "image_filename",
 ] as const;
@@ -13,6 +13,7 @@ export interface ImportPreviewRow {
   variantSku: string;
   name: string;
   category: string;
+  sellingPrice: string;
   originalPrice: string;
   stockQuantity: string;
   imageFilename: string;
