@@ -1,0 +1,28 @@
+export const importColumns = [
+  "sku", "name", "category", "brand", "description", "variant_sku",
+  "variant_name", "selling_unit", "units_per_pack", "purchase_cost",
+  "original_price", "stock_quantity", "low_stock_threshold", "requires_expiry",
+  "expiry_date", "is_featured", "is_clearance", "is_best_deal", "status",
+  "image_filename",
+] as const;
+
+export type ImportAction = "create_draft" | "update" | "skipped" | "error";
+export interface ImportPreviewRow {
+  rowNumber: number;
+  sku: string;
+  variantSku: string;
+  name: string;
+  category: string;
+  originalPrice: string;
+  stockQuantity: string;
+  imageFilename: string;
+  action: ImportAction;
+  errors: string[];
+}
+export interface ImportPreview {
+  rows: ImportPreviewRow[];
+  counts: { created: number; updated: number; invalid: number; skipped: number };
+  stockMovementsRecorded: number;
+  committed: boolean;
+  operationId?: string;
+}

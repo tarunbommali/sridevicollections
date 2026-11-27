@@ -1,0 +1,91 @@
+{
+  "store": {
+    "name": "Sridevi Collections",
+    "heroHeadline": "Gifts for Every Occasion",
+    "heroSubtitle": "Shop gifts, accessories, and things you use every day.",
+    "collections": "Collections",
+    "exploreCollection": "Explore collection",
+    "location": "Govindapuram, Srikakulam, Andhra Pradesh 532218",
+    "tagline": "Local retail catalogue with WhatsApp ordering"
+  },
+  "storeInformation": {
+    "group": "Store information",
+    "onThisPage": "On this page",
+    "about": "About Us",
+    "privacy": "Privacy Policy",
+    "terms": "Terms & Conditions",
+    "deliveryReturns": "Delivery, Returns & Refunds",
+    "explore": "Explore Collections",
+    "contact": "Contact the store",
+    "draft": "Draft · Awaiting owner review",
+    "review": "Details to confirm before publishing"
+  },
+  "nav": {
+    "home": "Home",
+    "categories": "Categories",
+    "cart": "Cart",
+    "contact": "Contact",
+    "locationLabel": "Location",
+    "hours": "Hours",
+    "visitStore": "Visit Store",
+    "getDirections": "Get Directions",
+    "help": "Help",
+    "pickupDelivery": "Pickup & Delivery",
+    "adminPortal": "Admin Portal",
+    "support": "Support",
+    "whatsappUs": "WhatsApp Us"
+  },
+  "shopping": {
+    "shop": "Shop",
+    "categories": "Shop by category",
+    "all": "All",
+    "search": "Search products",
+    "searchByProduct": "Search by product",
+    "searchShort": "Search",
+    "collections": "Collections",
+    "allCollections": "All Collections",
+    "highlights": "Highlights",
+    "filters": "Filters",
+    "sort": "Sort products",
+    "sortLabel": "Sort",
+    "featured": "Featured",
+    "priceLow": "Price: Low to High",
+    "priceHigh": "Price: High to Low",
+    "newest": "Newest",
+    "limitedOffer": "Limited Offer",
+    "bestSellers": "Best Sellers",
+    "browse": "Browse Shop",
+    "total": "Estimated total",
+    "clearFilters": "Clear filters",
+    "noMatchingProducts": "No matching products",
+    "noMatchingDescription": "Try clearing your search or selecting another collection.",
+    "resetFilters": "Reset filters",
+    "previous": "Previous",
+    "next": "Next",
+    "categoryNames": {}
+  },
+  "catalogue": {
+    "searchPlaceholder": "Search jewellery, bangles, gifts, cosmetics...",
+    "inStockOnly": "In stock only",
+    "soldOut": "Sold out",
+    "addToCart": "Add to Cart",
+    "inCart": "In cart",
+    "addedToCart": "Added to cart.",
+    "cartFull": "Your cart is full.",
+    "noImage": "No image",
+    "checkout": "Proceed to Checkout"
+  },
+  "product": {
+    "qty": "Qty",
+    "noImageAvailable": "No image available",
+    "shareProduct": "Share product",
+    "productDetails": "Product Details",
+    "pickupOrdering": "Pickup & WhatsApp Ordering",
+    "relatedProducts": "Related Products"
+  },
+  "common": {
+    "loading": "Loading...",
+    "empty": "Nothing to display yet.",
+    "adminLogin": "Admin Login"
+  }
+}

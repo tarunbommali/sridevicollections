@@ -1,0 +1,229 @@
+"use client";
+
+import { useState } from "react";
+import { Button } from "@/components/ui/button";
+import type {
+  DeliveryZoneRow,
+  StoreSettingsRow,
+} from "@/features/settings/service";
+
+interface SettingsManagerProps {
+  initialSettings: StoreSettingsRow;
+  initialZones: DeliveryZoneRow[];
+}
+
+export function SettingsManager({
+  initialSettings,
+  initialZones,
+}: SettingsManagerProps) {
+  const [settings, setSettings] = useState(initialSettings);
+  const [whatsappNumber, setWhatsappNumber] = useState(
+    initialSettings.whatsapp_number ?? "",
+  );
+  const [orderingEnabled, setOrderingEnabled] = useState(
+    initialSettings.ordering_enabled,
+  );
+  const [homeDeliveryEnabled, setHomeDeliveryEnabled] = useState(
+    initialSettings.home_delivery_enabled,
+  );
+  const [pickupEnabled, setPickupEnabled] = useState(
+    initialSettings.pickup_enabled,
+  );
+  const [zones, setZones] = useState(initialZones);
+  const [zoneName, setZoneName] = useState("");
+  const [zoneMin, setZoneMin] = useState("0");
+  const [zoneFee, setZoneFee] = useState("0");
+  const [message, setMessage] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  async function handleSaveSettings(event: React.FormEvent) {
+    event.preventDefault();
+    setError(null);
+    setMessage(null);
+
+    const res = await fetch("/api/v1/admin/settings", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        whatsappNumber: whatsappNumber.trim() || null,
+        orderingEnabled,
+        homeDeliveryEnabled,
+        pickupEnabled,
+      }),
+    });
+    const json = await res.json();
+    if (!res.ok || !json.success) {
+      setError(json.error?.message ?? "Failed to update settings.");
+      return;
+    }
+    setSettings(json.data.settings);
+    setMessage("Settings saved.");
+  }
+
+  async function handleAddZone(event: React.FormEvent) {
+    event.preventDefault();
+    setError(null);
+    const res = await fetch("/api/v1/admin/delivery-areas", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        name: zoneName,
+        minimumOrderAmount: Number(zoneMin) || 0,
+        deliveryCharge: Number(zoneFee) || 0,
+        isActive: true,
+      }),
+    });
+    const json = await res.json();
+    if (!res.ok || !json.success) {
+      setError(json.error?.message ?? "Failed to create delivery zone.");
+      return;
+    }
+    setZones((prev) => [...prev, json.data.zone]);
+    setZoneName("");
+    setZoneMin("0");
+    setZoneFee("0");
+  }
+
+  return (
+    <div className="space-y-6">
+      {error ? (
+        <div
+          role="alert"
+          className="rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-2 text-sm text-destructive"
+        >
+          {error}
+        </div>
+      ) : null}
+      {message ? (
+        <div className="rounded-lg border border-emerald-300 bg-emerald-50 px-4 py-2 text-sm text-emerald-800">
+          {message}
+        </div>
+      ) : null}
+
+      <form
+        onSubmit={handleSaveSettings}
+        className="space-y-4 rounded-xl border border-border bg-card p-6"
+      >
+        <h2 className="text-base font-semibold text-foreground">
+          Store &amp; Ordering Controls
+        </h2>
+        <div className="grid gap-4 text-sm sm:grid-cols-2">
+          <div>
+            <p className="text-xs text-muted-foreground">Store Name</p>
+            <p className="font-medium">{settings.store_name}</p>
+          </div>
+          <div>
+            <p className="text-xs text-muted-foreground">Address</p>
+            <p className="font-medium">{settings.address}</p>
+          </div>
+        </div>
+
+        <div>
+          <label
+            htmlFor="set-wa"
+            className="block text-sm font-medium text-foreground"
+          >
+            WhatsApp Number (with country code, e.g. 919876543210)
+          </label>
+          <input
+            id="set-wa"
+            value={whatsappNumber}
+            onChange={(e) => setWhatsappNumber(e.target.value)}
+            placeholder="91..."
+            className="mt-1 min-h-11 w-full max-w-sm rounded-lg border border-border bg-white px-3 text-sm"
+          />
+        </div>
+
+        <div className="flex flex-wrap gap-6">
+          <label className="inline-flex items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={orderingEnabled}
+              onChange={(e) => setOrderingEnabled(e.target.checked)}
+              className="size-4"
+            />
+            WhatsApp ordering enabled
+          </label>
+          <label className="inline-flex items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={pickupEnabled}
+              onChange={(e) => setPickupEnabled(e.target.checked)}
+              className="size-4"
+            />
+            Store pickup enabled
+          </label>
+          <label className="inline-flex items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={homeDeliveryEnabled}
+              onChange={(e) => setHomeDeliveryEnabled(e.target.checked)}
+              className="size-4"
+            />
+            Home delivery enabled
+          </label>
+        </div>
+
+        <Button type="submit">Save Settings</Button>
+      </form>
+
+      <div className="space-y-4 rounded-xl border border-border bg-card p-6">
+        <h2 className="text-base font-semibold text-foreground">
+          Delivery Zones
+        </h2>
+
+        <form onSubmit={handleAddZone} className="grid gap-3 sm:grid-cols-4">
+          <input
+            value={zoneName}
+            onChange={(e) => setZoneName(e.target.value)}
+            placeholder="Village / Area name"
+            required
+            className="min-h-11 rounded-lg border border-border bg-white px-3 text-sm"
+          />
+          <input
+            type="number"
+            min={0}
+            value={zoneMin}
+            onChange={(e) => setZoneMin(e.target.value)}
+            placeholder="Min order (₹)"
+            className="min-h-11 rounded-lg border border-border bg-white px-3 text-sm"
+          />
+          <input
+            type="number"
+            min={0}
+            value={zoneFee}
+            onChange={(e) => setZoneFee(e.target.value)}
+            placeholder="Delivery fee (₹)"
+            className="min-h-11 rounded-lg border border-border bg-white px-3 text-sm"
+          />
+          <Button type="submit">Add Zone</Button>
+        </form>
+
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-sm">
+            <thead className="border-b border-border text-xs uppercase text-muted-foreground">
+              <tr>
+                <th className="py-2 pr-4">Area</th>
+                <th className="py-2 pr-4">Min Order</th>
+                <th className="py-2 pr-4">Fee</th>
+                <th className="py-2 pr-4">Status</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border">
+              {zones.map((z) => (
+                <tr key={z.id}>
+                  <td className="py-2 pr-4 font-medium">{z.name}</td>
+                  <td className="py-2 pr-4">₹{z.minimum_order_amount}</td>
+                  <td className="py-2 pr-4">₹{z.delivery_charge}</td>
+                  <td className="py-2 pr-4">
+                    {z.is_active ? "Active" : "Inactive"}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  );
+}

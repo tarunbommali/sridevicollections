@@ -1,0 +1,186 @@
+import { createClient } from "@/lib/server";
+import { AppError } from "@/lib/errors/app-error";
+import { slugify } from "@/lib/validation/slug";
+import { productStatusSchema, sellingUnitSchema } from "@/features/products/schemas";
+import { z } from "zod";
+import type { Json } from "@/types/database.types";
+import type { ImportPreview, ImportPreviewRow } from "./columns";
+import type { SpreadsheetRow } from "./spreadsheet";
+
+const sku = z.string().regex(/^[A-Z0-9-]{2,40}$/, "Use 2–40 letters, digits or hyphens.");
+const integer = z.string().regex(/^\d+$/, "Use a whole number.").transform(Number)
+  .pipe(z.number().int().min(0).max(2147483647));
+const bool = z.enum(["true", "false", "yes", "no", "1", "0"])
+  .transform((value) => ["true", "yes", "1"].includes(value));
+const clearable = (max: number) => z.string().max(max)
+  .transform((value) => value === "__CLEAR__" ? null : value);
+
+const rowSchema = z.object({
+  sku,
+  variant_sku: sku.optional(),
+  name: z.string().min(2).max(120).optional(),
+  category: z.string().max(120).optional(),
+  brand: clearable(80).optional(),
+  description: clearable(2000).optional(),
+  variant_name: z.string().max(80).optional(),
+  selling_unit: sellingUnitSchema.optional(),
+  units_per_pack: integer.refine((value) => value > 0, "Use at least 1.").optional(),
+  purchase_cost: integer.optional(),
+  original_price: integer.optional(),
+  stock_quantity: integer.optional(),
+  low_stock_threshold: integer.optional(),
+  requires_expiry: bool.optional(),
+  expiry_date: z.iso.date().refine((value) => !value.startsWith("0000"), "Use a valid date.").optional(),
+  is_featured: bool.optional(),
+  is_clearance: bool.optional(),
+  is_best_deal: bool.optional(),
+  status: productStatusSchema.optional(),
+  image_filename: z.string().max(255).regex(/^[^/\\\u0000-\u001f]+$/, "Use a filename without a path.").optional(),
+});
+
+const productFields = [
+  "name", "category", "brand", "description", "requires_expiry",
+  "is_featured", "is_clearance", "is_best_deal",
+] as const;
+
+export function validateImportRecords(records: SpreadsheetRow[]) {
+  const variantRows = new Map<string, number>();
+  const productValues = new Map<string, Map<string, unknown>>();
+
+  return records.map(({ rowNumber, values, errors }) => {
+    const cells = Object.fromEntries(
+      Object.entries(values).map(([key, value]) => [key, value.trim()]).filter(([, value]) => value !== ""),
+    );
+    for (const key of ["sku", "variant_sku"]) {
+      if (cells[key]) cells[key] = cells[key].toUpperCase();
+    }
+    for (const key of ["selling_unit", "requires_expiry", "is_featured", "is_clearance", "is_best_deal", "status"]) {
+      if (cells[key]) cells[key] = cells[key].toLowerCase();
+    }
+
+    const parsed = rowSchema.safeParse(cells);
+    const rowErrors = [...errors];
+    if (!parsed.success) {
+      rowErrors.push(...parsed.error.issues.map((issue) => `${String(issue.path[0])}: ${issue.message}`));
+    }
+    if (parsed.success) {
+      const data = parsed.data;
+      const variantKey = data.variant_sku ?? `product:${data.sku}`;
+      const firstVariantRow = variantRows.get(variantKey);
+      if (firstVariantRow !== undefined) {
+        rowErrors.push(`Duplicate variant_sku already used on row ${firstVariantRow}.`);
+      } else {
+        variantRows.set(variantKey, rowNumber);
+      }
+      if (!data.variant_sku && [
+        data.variant_name, data.selling_unit, data.units_per_pack, data.purchase_cost,
+        data.original_price, data.stock_quantity, data.low_stock_threshold, data.expiry_date, data.image_filename,
+      ].some((value) => value !== undefined)) {
+        rowErrors.push("variant_sku is required when variant fields are supplied.");
+      }
+      const fields = productValues.get(data.sku) ?? new Map();
+      productValues.set(data.sku, fields);
+      for (const key of productFields) {
+        const value = key === "category" ? data.category?.toLowerCase() : data[key];
+        if (value === undefined) continue;
+        if (fields.has(key) && fields.get(key) !== value) {
+          rowErrors.push(`${key} conflicts with another row for product ${data.sku}.`);
+        }
+        fields.set(key, value);
+      }
+    }
+
+    const row: ImportPreviewRow = {
+      rowNumber,
+      sku: cells.sku ?? "",
+      variantSku: cells.variant_sku ?? "",
+      name: cells.name ?? "",
+      category: cells.category ?? "",
+      originalPrice: cells.original_price ?? "",
+      stockQuantity: cells.stock_quantity ?? "",
+      imageFilename: cells.image_filename ?? "",
+      action: rowErrors.length ? "error" : "skipped",
+      errors: rowErrors,
+    };
+    return { row, data: parsed.success ? {
+      ...parsed.data,
+      slug: `${slugify(parsed.data.name ?? "") || "product"}-${parsed.data.sku.toLowerCase()}`,
+    } : undefined };
+  });
+}
+
+const outcomeSchema = z.object({
+  committed: z.boolean(),
+  stockMovementsRecorded: z.number().int(),
+  rows: z.array(z.object({
+    rowNumber: z.number().int(),
+    action: z.enum(["create_draft", "update", "skipped", "error"]),
+    errors: z.array(z.string()),
+  })),
+});
+
+export async function runProductImport(
+  records: SpreadsheetRow[],
+  operationId: string,
+  commit: boolean,
+): Promise<ImportPreview> {
+  const entries = validateImportRecords(records);
+  // A product may use multiple rows. Let any consistent row supply its shared fields.
+  const shared = new Map<string, Record<string, unknown>>();
+  for (const { row, data } of entries) {
+    if (!data || row.errors.length) continue;
+    const fields = shared.get(row.sku) ?? {};
+    for (const key of productFields) {
+      if (data[key] !== undefined) fields[key] = data[key];
+    }
+    if (data.name) fields.slug = data.slug;
+    shared.set(row.sku, fields);
+  }
+  const payload = entries.map(({ row, data }) => ({
+    rowNumber: row.rowNumber,
+    errors: row.errors,
+    ...(!row.errors.length && data ? { ...data, ...shared.get(row.sku) } : {}),
+  }));
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("import_products", {
+    p_rows: payload as Json,
+    p_operation_id: operationId,
+    p_commit: commit,
+  });
+  if (error?.code === "23505") {
+    throw new AppError("IMPORT_CONFLICT", "Import conflicts with another change. Preview the file again.", 409);
+  }
+  if (error?.code === "42501") {
+    throw new AppError("FORBIDDEN", "An active administrator is required.", 403);
+  }
+  if (error?.code === "PGRST202") {
+    throw new AppError(
+      "IMPORT_DATABASE_SETUP_REQUIRED",
+      "The product import function is unavailable. Verify that migration 20261126000013 is applied to the Supabase project used by this app.",
+      503,
+    );
+  }
+  const outcome = outcomeSchema.safeParse(data);
+  if (error || !outcome.success) {
+    console.error("Product import RPC failed", {
+      code: error ? error.code || "NO_DATABASE_CODE" : "INVALID_RPC_RESPONSE",
+      mode: commit ? "commit" : "preview",
+      operationId,
+    });
+    throw new AppError("IMPORT_FAILED", "Could not process the product import.", 500);
+  }
+
+  const byRow = new Map(outcome.data.rows.map((row) => [row.rowNumber, row]));
+  const rows = entries.map(({ row }) => ({ ...row, ...byRow.get(row.rowNumber) }));
+  const products = new Map<string, ImportPreviewRow["action"]>();
+  const priority = { skipped: 0, update: 1, create_draft: 2, error: 3 };
+  for (const row of rows) {
+    const key = row.sku || `row-${row.rowNumber}`;
+    const previous = products.get(key);
+    if (!previous || priority[row.action] > priority[previous]) products.set(key, row.action);
+  }
+  const counts = { created: 0, updated: 0, invalid: 0, skipped: 0 };
+  const countKey = { create_draft: "created", update: "updated", error: "invalid", skipped: "skipped" } as const;
+  for (const action of products.values()) counts[countKey[action]]++;
+  return { ...outcome.data, rows, counts, operationId };
+}

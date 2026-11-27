@@ -1,0 +1,57 @@
+import { apiError, apiSuccess } from "@/lib/api/response";
+import {
+  handleAdminApiError,
+  parseJsonBody,
+} from "@/lib/api/route-handler";
+import {
+  NO_STORE_HEADERS,
+  requireActiveAdminApi,
+} from "@/features/auth/service";
+import { updateVariantSchema } from "@/features/products/schemas";
+import {
+  deleteAdminVariant,
+  updateAdminVariant,
+} from "@/features/products/service";
+
+export async function PATCH(
+  request: Request,
+  context: { params: Promise<{ id: string }> },
+) {
+  const auth = await requireActiveAdminApi();
+  if (!auth.ok) return auth.response;
+
+  const { id } = await context.params;
+  const body = await parseJsonBody(request);
+  const parsed = updateVariantSchema.safeParse(body);
+  if (!parsed.success) {
+    return apiError(
+      "VALIDATION_ERROR",
+      parsed.error.issues[0]?.message ?? "Invalid variant update payload.",
+      400,
+      NO_STORE_HEADERS,
+    );
+  }
+
+  try {
+    const variant = await updateAdminVariant(id, parsed.data);
+    return apiSuccess({ variant }, 200, NO_STORE_HEADERS);
+  } catch (error) {
+    return handleAdminApiError(error);
+  }
+}
+
+export async function DELETE(
+  _request: Request,
+  context: { params: Promise<{ id: string }> },
+) {
+  const auth = await requireActiveAdminApi();
+  if (!auth.ok) return auth.response;
+
+  const { id } = await context.params;
+  try {
+    await deleteAdminVariant(id);
+    return apiSuccess({ deleted: true }, 200, NO_STORE_HEADERS);
+  } catch (error) {
+    return handleAdminApiError(error);
+  }
+}

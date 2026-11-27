@@ -1,0 +1,65 @@
+import { render, screen } from "@testing-library/react";
+import { afterEach, expect, it, vi } from "vitest";
+import { CartProvider, CART_STORAGE_KEY } from "@/features/cart/cart-context";
+import { CartView } from "@/features/cart/components/cart-view";
+import { validateCartOnServer } from "@/features/checkout/service";
+
+const { from } = vi.hoisted(() => ({ from: vi.fn() }));
+vi.mock("@/lib/server", () => ({ createClient: async () => ({ from }) }));
+
+afterEach(() => {
+  localStorage.removeItem(CART_STORAGE_KEY);
+  vi.unstubAllGlobals();
+});
+
+it("shows a variant thumbnail and server-calculated prices, offer, and savings without changing the amount due", async () => {
+  const image = "https://res.cloudinary.com/example/image/upload/variant.webp";
+  const productImage = "https://res.cloudinary.com/example/image/upload/product.webp";
+  const window = { starts_at: "2000-01-01T00:00:00Z", ends_at: "2100-01-01T00:00:00Z", is_active: true };
+  const fixtures = {
+    product_variants: [{ id: "variant", product_id: "product", sku: "SKU-1", name: "Standard",
+      original_price: 150, selling_price: 100, stock_quantity: 10, is_active: true }],
+    products: [{ id: "product", name: "Flower Bouquet", category_id: "category", type: "standard" }],
+    product_images: [
+      { product_id: "product", variant_id: null, secure_url: productImage },
+      { product_id: "product", variant_id: "variant", secure_url: image },
+    ],
+    public_store_settings: { pickup_enabled: true },
+    discount_campaigns: [{ id: "discount", scope: "store", name: "Weekend offer", type: "percentage", value: 10, ...window }],
+    discount_targets: [],
+    coupons: { id: "coupon", code: "SAVE10", name: "Save 10", type: "fixed_amount", value: 10,
+      minimum_cart_value: 0, applies_to_all: true, ...window },
+  };
+  from.mockImplementation((table: keyof typeof fixtures) => {
+    const result = { data: fixtures[table], error: null };
+    const query = {
+      select: () => query, in: () => query, eq: () => query, order: () => query,
+      maybeSingle: async () => result,
+      then: (resolve: (value: typeof result) => unknown) => Promise.resolve(result).then(resolve),
+    };
+    return query;
+  });
+  const items = [{ variantId: "variant", quantity: 2 }];
+  const data = await validateCartOnServer({ items, couponCode: "SAVE10", fulfillment: "pickup" });
+  expect(data.lineDetails[0]).toMatchObject({
+    thumbnailUrl: image, originalUnitPrice: 150, sellingUnitPrice: 100, effectiveUnitPrice: 90,
+    discountPercent: 40, savingsAmount: 120, lineTotal: 170,
+  });
+  expect(data.totalSavings).toBe(130);
+  expect(data.grandTotal).toBe(170);
+
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ json: async () => ({ success: true, data }) }));
+  localStorage.setItem(CART_STORAGE_KEY, JSON.stringify({
+    items: items.map((item) => ({ ...item, productId: "product" })),
+    couponCode: "SAVE10",
+  }));
+  const { container } = render(<CartProvider><CartView /></CartProvider>);
+  expect(await screen.findByText("Selling price ₹100 each")).toBeVisible();
+  expect(screen.getByText("₹150").tagName).toBe("S");
+  expect(screen.getByText("Offer price ₹90 each")).toBeVisible();
+  expect(screen.getByText("Save ₹120 · 40% off")).toBeVisible();
+  expect(screen.getByText("Weekend offer")).toBeVisible();
+  expect(screen.getByText("Total savings").parentElement).toHaveTextContent("₹130");
+  expect(screen.getByText("Estimated Subtotal").parentElement).toHaveTextContent("₹170");
+  expect(container.querySelector("img")).toHaveAttribute("src", image);
+});

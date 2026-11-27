@@ -1,0 +1,270 @@
+import { createClient } from "@/lib/server";
+import { AppError } from "@/lib/errors/app-error";
+import {
+  getCloudinaryConfig,
+  signCloudinaryParams,
+} from "@/lib/cloudinary/server";
+import type { Database } from "@/types/database.types";
+import type { z } from "zod";
+import type {
+  deliveryZoneSchema,
+  updateDeliveryZoneSchema,
+  updateStoreSettingsSchema,
+} from "@/features/settings/schemas";
+
+export type StoreSettingsRow =
+  Database["public"]["Tables"]["store_settings"]["Row"];
+export type DeliveryZoneRow =
+  Database["public"]["Tables"]["delivery_zones"]["Row"];
+
+export async function getAdminStoreSettings(): Promise<StoreSettingsRow> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("store_settings")
+    .select("*")
+    .eq("id", 1)
+    .single();
+
+  if (error || !data) {
+    throw new AppError("DB_ERROR", "Failed to load store settings.", 500);
+  }
+  return data;
+}
+
+/**
+ * Updates store settings and writes an audit log when whatsapp_number changes (T42).
+ * Store name, address, contact_number, and opening_hours remain immutable per BR24.
+ */
+export async function updateAdminStoreSettings(
+  input: z.infer<typeof updateStoreSettingsSchema>,
+  adminId: string,
+): Promise<StoreSettingsRow> {
+  const supabase = await createClient();
+  const current = await getAdminStoreSettings();
+
+  const patch: Database["public"]["Tables"]["store_settings"]["Update"] = {};
+  if (input.whatsappNumber !== undefined) {
+    patch.whatsapp_number = input.whatsappNumber || null;
+  }
+  if (input.orderingEnabled !== undefined)
+    patch.ordering_enabled = input.orderingEnabled;
+  if (input.homeDeliveryEnabled !== undefined)
+    patch.home_delivery_enabled = input.homeDeliveryEnabled;
+  if (input.pickupEnabled !== undefined)
+    patch.pickup_enabled = input.pickupEnabled;
+  if (input.defaultLanguage !== undefined)
+    patch.default_language = input.defaultLanguage;
+  if (input.defaultLowStockThreshold !== undefined)
+    patch.default_low_stock_threshold = input.defaultLowStockThreshold;
+
+  const { data, error } = await supabase
+    .from("store_settings")
+    .update(patch)
+    .eq("id", 1)
+    .select("*")
+    .single();
+
+  if (error || !data) {
+    throw new AppError("DB_ERROR", "Failed to update store settings.", 500);
+  }
+
+  if (
+    input.whatsappNumber !== undefined &&
+    current.whatsapp_number !== data.whatsapp_number
+  ) {
+    await supabase.from("admin_audit_logs").insert({
+      admin_id: adminId,
+      action: "update_whatsapp_number",
+      entity_type: "store_settings",
+      entity_id: "1",
+      previous_values: { whatsapp_number: current.whatsapp_number },
+      new_values: { whatsapp_number: data.whatsapp_number },
+    });
+  }
+
+  return data;
+}
+
+/**
+ * Generates an authenticated short-lived Cloudinary URL for the private payment QR (T26).
+ */
+export async function getAuthenticatedPaymentQr() {
+  const settings = await getAdminStoreSettings();
+  if (!settings.payment_qr_public_id) {
+    return { configured: false, url: null, publicId: null };
+  }
+
+  const { cloudName, apiSecret } = getCloudinaryConfig();
+  const expiresAt = Math.floor(Date.now() / 1000) + 300;
+  const signature = signCloudinaryParams(
+    {
+      public_id: settings.payment_qr_public_id,
+      timestamp: expiresAt,
+      type: "authenticated",
+    },
+    apiSecret,
+  );
+
+  const url = `https://res.cloudinary.com/${cloudName}/image/authenticated/s--${signature.slice(0, 8)}--/${settings.payment_qr_public_id}`;
+  return {
+    configured: true,
+    url,
+    publicId: settings.payment_qr_public_id,
+  };
+}
+
+/**
+ * Replaces the private payment QR and audits the change (T42).
+ */
+export async function replacePaymentQr(
+  params: { publicId: string; assetId: string },
+  adminId: string,
+): Promise<StoreSettingsRow> {
+  const supabase = await createClient();
+  const current = await getAdminStoreSettings();
+
+  if (current.payment_qr_public_id) {
+    await supabase.from("image_cleanup_jobs").insert({
+      public_id: current.payment_qr_public_id,
+      asset_id: current.payment_qr_asset_id,
+      delivery_type: "authenticated",
+      status: "pending",
+    });
+  }
+
+  const { data, error } = await supabase
+    .from("store_settings")
+    .update({
+      payment_qr_public_id: params.publicId,
+      payment_qr_asset_id: params.assetId,
+    })
+    .eq("id", 1)
+    .select("*")
+    .single();
+
+  if (error || !data) {
+    throw new AppError("DB_ERROR", "Failed to save payment QR.", 500);
+  }
+
+  await supabase.from("admin_audit_logs").insert({
+    admin_id: adminId,
+    action: "replace_payment_qr",
+    entity_type: "store_settings",
+    entity_id: "1",
+    previous_values: { payment_qr_public_id: current.payment_qr_public_id },
+    new_values: { payment_qr_public_id: data.payment_qr_public_id },
+  });
+
+  return data;
+}
+
+export async function clearPaymentQr(adminId: string): Promise<void> {
+  const supabase = await createClient();
+  const current = await getAdminStoreSettings();
+
+  if (current.payment_qr_public_id) {
+    await supabase.from("image_cleanup_jobs").insert({
+      public_id: current.payment_qr_public_id,
+      asset_id: current.payment_qr_asset_id,
+      delivery_type: "authenticated",
+      status: "pending",
+    });
+  }
+
+  await supabase
+    .from("store_settings")
+    .update({
+      payment_qr_public_id: null,
+      payment_qr_asset_id: null,
+    })
+    .eq("id", 1);
+
+  await supabase.from("admin_audit_logs").insert({
+    admin_id: adminId,
+    action: "remove_payment_qr",
+    entity_type: "store_settings",
+    entity_id: "1",
+    previous_values: { payment_qr_public_id: current.payment_qr_public_id },
+    new_values: { payment_qr_public_id: null },
+  });
+}
+
+export async function listAdminDeliveryZones(): Promise<DeliveryZoneRow[]> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("delivery_zones")
+    .select("*")
+    .order("display_order", { ascending: true })
+    .order("name", { ascending: true });
+
+  if (error) {
+    throw new AppError("DB_ERROR", "Failed to load delivery zones.", 500);
+  }
+  return data ?? [];
+}
+
+export async function createAdminDeliveryZone(
+  input: z.infer<typeof deliveryZoneSchema>,
+): Promise<DeliveryZoneRow> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("delivery_zones")
+    .insert({
+      name: input.name,
+      minimum_order_amount: input.minimumOrderAmount,
+      delivery_charge: input.deliveryCharge,
+      free_delivery_threshold: input.freeDeliveryThreshold ?? null,
+      is_active: input.isActive,
+      display_order: input.displayOrder,
+    })
+    .select("*")
+    .single();
+
+  if (error || !data) {
+    if (error?.code === "23505") {
+      throw new AppError("CONFLICT", "Delivery zone already exists.", 409);
+    }
+    throw new AppError("DB_ERROR", "Failed to create delivery zone.", 500);
+  }
+  return data;
+}
+
+export async function updateAdminDeliveryZone(
+  id: string,
+  input: z.infer<typeof updateDeliveryZoneSchema>,
+): Promise<DeliveryZoneRow> {
+  const supabase = await createClient();
+  const patch: Database["public"]["Tables"]["delivery_zones"]["Update"] = {};
+  if (input.name !== undefined) patch.name = input.name;
+  if (input.minimumOrderAmount !== undefined)
+    patch.minimum_order_amount = input.minimumOrderAmount;
+  if (input.deliveryCharge !== undefined)
+    patch.delivery_charge = input.deliveryCharge;
+  if (input.freeDeliveryThreshold !== undefined)
+    patch.free_delivery_threshold = input.freeDeliveryThreshold;
+  if (input.isActive !== undefined) patch.is_active = input.isActive;
+  if (input.displayOrder !== undefined) patch.display_order = input.displayOrder;
+
+  const { data, error } = await supabase
+    .from("delivery_zones")
+    .update(patch)
+    .eq("id", id)
+    .select("*")
+    .maybeSingle();
+
+  if (error) {
+    throw new AppError("DB_ERROR", "Failed to update delivery zone.", 500);
+  }
+  if (!data) {
+    throw new AppError("NOT_FOUND", "Delivery zone not found.", 404);
+  }
+  return data;
+}
+
+export async function deleteAdminDeliveryZone(id: string): Promise<void> {
+  const supabase = await createClient();
+  const { error } = await supabase.from("delivery_zones").delete().eq("id", id);
+  if (error) {
+    throw new AppError("DB_ERROR", "Failed to delete delivery zone.", 500);
+  }
+}

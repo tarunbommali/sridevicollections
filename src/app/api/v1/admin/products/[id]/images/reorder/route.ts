@@ -1,0 +1,38 @@
+import { apiError, apiSuccess } from "@/lib/api/response";
+import {
+  handleAdminApiError,
+  parseJsonBody,
+} from "@/lib/api/route-handler";
+import {
+  NO_STORE_HEADERS,
+  requireActiveAdminApi,
+} from "@/features/auth/service";
+import { reorderProductImagesSchema } from "@/features/images/schemas";
+import { reorderProductImages } from "@/features/images/service";
+
+export async function PATCH(
+  request: Request,
+  context: { params: Promise<{ id: string }> },
+) {
+  const auth = await requireActiveAdminApi();
+  if (!auth.ok) return auth.response;
+
+  const { id } = await context.params;
+  const body = await parseJsonBody(request);
+  const parsed = reorderProductImagesSchema.safeParse(body);
+  if (!parsed.success) {
+    return apiError(
+      "VALIDATION_ERROR",
+      parsed.error.issues[0]?.message ?? "Invalid image reorder payload.",
+      400,
+      NO_STORE_HEADERS,
+    );
+  }
+
+  try {
+    const images = await reorderProductImages(id, parsed.data.imageIds);
+    return apiSuccess({ images }, 200, NO_STORE_HEADERS);
+  } catch (error) {
+    return handleAdminApiError(error);
+  }
+}
