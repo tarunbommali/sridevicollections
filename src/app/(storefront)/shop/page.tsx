@@ -27,11 +27,9 @@ export default async function ShopPage({
   const query: Partial<CatalogueQuery> = parsedQuery.success ? parsedQuery.data : {};
   const browsingCategories = flatParams.view === "categories";
 
-  const [catalogue, categories, store] = await Promise.all([
-    listPublicCatalogue(query),
-    listPublicCategories(),
-    getPublicStoreInfo(),
-  ]);
+  const categories = listPublicCategories();
+  const catalogue = listPublicCatalogue(query, categories);
+  const store = await getPublicStoreInfo();
 
   return (
     <StorefrontShell
@@ -41,21 +39,34 @@ export default async function ShopPage({
       browsingCategories={browsingCategories}
       mobileShopSearch={browsingCategories ? undefined : query.search ?? ""}
     >
-      {browsingCategories && <MobileCategoryTiles categories={categories} images={Object.fromEntries(
-        catalogue.items.flatMap((item) => item.primaryImageUrl ? [[item.categorySlug, item.primaryImageUrl]] : []),
+      <Suspense fallback={<ShopSkeleton />}>
+        <ShopResults catalogue={catalogue} categories={categories} browsingCategories={browsingCategories} />
+      </Suspense>
+    </StorefrontShell>
+  );
+}
+
+async function ShopResults({ catalogue, categories, browsingCategories }: {
+  catalogue: ReturnType<typeof listPublicCatalogue>;
+  categories: ReturnType<typeof listPublicCategories>;
+  browsingCategories: boolean;
+}) {
+  const [result, categoryRows] = await Promise.all([catalogue, categories]);
+  return (
+    <>
+      {browsingCategories && <MobileCategoryTiles categories={categoryRows} images={Object.fromEntries(
+        result.items.flatMap((item) => item.primaryImageUrl ? [[item.categorySlug, item.primaryImageUrl]] : []),
       )} />}
       <div className={browsingCategories ? "hidden md:block" : undefined}>
-        <Suspense fallback={<ShopSkeleton />}>
         <CatalogueBrowser
-          items={catalogue.items}
-          categories={categories}
-          total={catalogue.total}
-          page={catalogue.page}
-          totalPages={catalogue.totalPages}
+          items={result.items}
+          categories={categoryRows}
+          total={result.total}
+          page={result.page}
+          totalPages={result.totalPages}
           basePath="/shop"
         />
-        </Suspense>
       </div>
-    </StorefrontShell>
+    </>
   );
 }

@@ -1,3 +1,5 @@
+import { revalidateTag } from "next/cache";
+import { PUBLIC_CATEGORIES_TAG } from "@/features/storefront/service";
 import { apiError, apiSuccess } from "@/lib/api/response";
 import {
   handleAdminApiError,
@@ -34,6 +36,7 @@ export async function PATCH(
 
   try {
     const category = await updateAdminCategory(id, parsed.data);
+    revalidateTag(PUBLIC_CATEGORIES_TAG, { expire: 0 });
     return apiSuccess({ category }, 200, NO_STORE_HEADERS);
   } catch (error) {
     return handleAdminApiError(error);
@@ -50,6 +53,7 @@ export async function DELETE(
   const { id } = await context.params;
   try {
     await deleteAdminCategory(id);
+    revalidateTag(PUBLIC_CATEGORIES_TAG, { expire: 0 });
     return apiSuccess({ deleted: true }, 200, NO_STORE_HEADERS);
   } catch (error) {
     return handleAdminApiError(error);

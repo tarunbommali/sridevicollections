@@ -12,9 +12,12 @@ import { CatalogueImage } from "./catalogue-image";
 
 interface ProductCardProps {
   product: PublicProductCardItem;
+  eagerImage?: boolean;
 }
 
-export function ProductCard({ product }: ProductCardProps) {
+const CARD_IMAGE_SIZES = "(min-width: 1024px) 340px, (min-width: 768px) 480px, 50vw";
+
+export function ProductCard({ product, eagerImage = false }: ProductCardProps) {
   const { state, hydrated, dispatch } = useCart();
   const { catalogue } = getDictionary(useLocale());
   const [selectedVariantId, setSelectedVariantId] = useState(
@@ -22,6 +25,7 @@ export function ProductCard({ product }: ProductCardProps) {
       : product.variants.find((variant) => variant.isAvailable)?.id ?? product.defaultVariant.id,
   );
   const [feedback, setFeedback] = useState("");
+  const [showAlternate, setShowAlternate] = useState(false);
   const v = product.variants.find((variant) => variant.id === selectedVariantId) ?? product.defaultVariant;
   const cartItem = state.items.find((item) => item.variantId === v.id);
   const remaining = v.isAvailable ? Math.max(0, Math.min(v.availableStock, 999) - (cartItem?.quantity ?? 0)) : 0;
@@ -53,7 +57,9 @@ export function ProductCard({ product }: ProductCardProps) {
         !product.hasStock ? "opacity-70" : ""
       }`}
     >
-      <Link href={`/products/${product.slug}`} className="group block">
+      <Link href={`/products/${product.slug}`} className="group block" onPointerEnter={(event) => {
+        if (product.secondaryImageUrl && event.pointerType === "mouse") setShowAlternate(true);
+      }}>
         <div className="relative aspect-[3/4] w-full overflow-hidden bg-muted">
           {product.primaryImageUrl ? (
             <>
@@ -62,13 +68,16 @@ export function ProductCard({ product }: ProductCardProps) {
                 src={product.primaryImageUrl}
                 alt={product.name}
                 fallback={catalogue.noImage}
+                sizes={CARD_IMAGE_SIZES}
+                loading={eagerImage ? "eager" : "lazy"}
                 className="h-full w-full object-cover object-top"
               />
-              {product.secondaryImageUrl ? (
+              {showAlternate && product.secondaryImageUrl ? (
                 <CatalogueImage
                   key={`secondary:${product.secondaryImageUrl}`}
                   src={product.secondaryImageUrl}
                   alt={`${product.name} alternate view`}
+                  sizes={CARD_IMAGE_SIZES}
                   className="absolute inset-0 h-full w-full object-cover object-top opacity-0 transition-opacity duration-200 group-hover:opacity-100"
                 />
               ) : null}

@@ -8,6 +8,8 @@ Shop and Cart omit the storefront footer. The mobile header places the logo and 
 
 Shop and Cart use layout-matched shimmer placeholders while loading. The placeholders stay static when reduced motion is enabled.
 
+Shop streams its catalogue behind a loading placeholder. Catalogue cards request size-appropriate public Cloudinary images. Offscreen card images load lazily, and alternate images load on mouse hover. The storefront pauses announcement polling while the tab is hidden. Cart and Checkout can share a recent validation preview for matching inputs. Preparing a WhatsApp order checks prices, stock, and delivery on the server.
+
 Unexpected page errors offer a retry without showing technical details. Missing pages link home, and unavailable products link to the shop. A connection banner appears while the browser is offline. Cart and checkout validation failures offer a retry and preserve the cart and entered details. If WhatsApp does not open, customers can reopen it or copy the prepared order message.
 
 The WhatsApp confirmation shows the order reference, item count, and subtotal. Closing it leaves the attempt pending and a refresh restores the prompt. The browser keeps product snapshots and statuses in `slc_orders_v1`. The full WhatsApp draft is held in the current tab’s session storage while confirmation is pending, so the reopen and copy actions can survive a refresh in that tab.

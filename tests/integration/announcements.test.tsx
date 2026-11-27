@@ -3,7 +3,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { AnnouncementBanner, countdownParts } from "@/features/announcements/announcement-banner";
 import { announcementSchema } from "@/features/announcements/schema";
 
-afterEach(() => { cleanup(); localStorage.clear(); vi.unstubAllGlobals(); });
+afterEach(() => { cleanup(); localStorage.clear(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 const announcement = {
   id: "one", title: "Test promotion", description: "Test message", title_te: null, description_te: null,
@@ -19,6 +19,20 @@ it("validates scheduling and rejects external destinations", () => {
   const now = Date.parse(announcement.starts_at);
   expect(countdownParts("2026-11-02T02:03:04Z", now)).toEqual([1, 2, 3, 4]);
   expect(countdownParts(announcement.starts_at, now + 1000)).toEqual([0, 0, 0, 0]);
+});
+
+it("skips announcement requests while hidden and refreshes when the tab is shown", async () => {
+  const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+  const fetch = vi.fn().mockImplementation(() => Promise.resolve(Response.json({
+    success: true, data: { announcement },
+  })));
+  vi.stubGlobal("fetch", fetch);
+  render(<AnnouncementBanner />);
+  expect(fetch).not.toHaveBeenCalled();
+  hidden.mockReturnValue(false);
+  fireEvent(document, new Event("visibilitychange"));
+  expect(await screen.findByText(announcement.title)).toBeVisible();
+  expect(fetch).toHaveBeenCalledTimes(1);
 });
 
 it("remembers a dismissed campaign and shows a different campaign", async () => {

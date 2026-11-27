@@ -1,4 +1,6 @@
-import { createClient } from "@/lib/server";
+import { cacheLife, cacheTag } from "next/cache";
+import { connection } from "next/server";
+import { createClient, createPublicClient } from "@/lib/server";
 import { AppError } from "@/lib/errors/app-error";
 import { getExpiryStatus } from "@/features/inventory/service";
 import { computeComboCapacity } from "@/features/combos/service";
@@ -16,6 +18,33 @@ type PricedVariant = Pick<Database["public"]["Tables"]["product_variants"]["Row"
   "id" | "sku" | "name" | "attributes" | "stock_quantity" | "original_price" |
   "selling_unit" | "units_per_pack" | "low_stock_threshold" | "expiry_date" | "is_default"
 > & { selling_price: number };
+type CatalogueVariant = Omit<PricedVariant, "selling_price"> & { product_id: string; selling_price: number | null };
+type CatalogueImageRow = Pick<Database["public"]["Tables"]["product_images"]["Row"],
+  "product_id" | "secure_url" | "is_primary">;
+type SearchCandidate = Pick<Database["public"]["Tables"]["products"]["Row"],
+  "id" | "slug" | "name" | "brand" | "sku" | "category_id" | "is_featured" | "type" | "requires_expiry"
+> & { product_variants: Array<Pick<PricedVariant, "id" | "stock_quantity" | "expiry_date">> };
+
+export const PUBLIC_CATEGORIES_TAG = "public-categories";
+export const PUBLIC_STORE_INFO_TAG = "public-store-info";
+
+function matchesSearch(
+  product: { name: string; brand: string | null; sku: string },
+  categoryName: string,
+  search: string,
+) {
+  return `${product.name} ${product.brand ?? ""} ${product.sku} ${categoryName}`.toLowerCase().includes(search);
+}
+
+function getVariantAvailability(
+  product: Pick<Database["public"]["Tables"]["products"]["Row"], "requires_expiry" | "type">,
+  variant: Pick<PricedVariant, "id" | "expiry_date" | "stock_quantity">,
+  comboCapacities: ReadonlyMap<string, number>,
+) {
+  const isExpired = product.requires_expiry && getExpiryStatus(variant.expiry_date) === "expired";
+  const stock = product.type === "combo" ? comboCapacities.get(variant.id) : variant.stock_quantity;
+  return { availableStock: isExpired ? 0 : stock ?? 0, isExpired };
+}
 
 function projectVariant(
   product: Pick<Database["public"]["Tables"]["products"]["Row"], "id" | "category_id" | "requires_expiry" | "type">,
@@ -33,12 +62,7 @@ function projectVariant(
     campaigns,
     nowMs,
   );
-  const expiryStatus = getExpiryStatus(variant.expiry_date);
-  const isExpired = product.requires_expiry && expiryStatus === "expired";
-  const rawStock = product.type === "combo"
-    ? comboCapacities.get(variant.id) ?? 0
-    : variant.stock_quantity ?? 0;
-  const availableStock = isExpired ? 0 : rawStock;
+  const { availableStock, isExpired } = getVariantAvailability(product, variant, comboCapacities);
 
   return {
     id: variant.id,
@@ -169,10 +193,7 @@ export function filterAndSortCatalogueItems(
     ) {
       return false;
     }
-    if (search) {
-      const hay = `${item.name} ${item.brand ?? ""} ${item.sku} ${item.categoryName}`.toLowerCase();
-      if (!hay.includes(search)) return false;
-    }
+    if (search && !matchesSearch(item, item.categoryName, search)) return false;
     return true;
   });
 
@@ -238,7 +259,15 @@ function isMissingRelationError(error: {
 }
 
 export async function listPublicCategories() {
-  const supabase = await createClient();
+  await connection();
+  return readCachedCategories();
+}
+
+async function readCachedCategories() {
+  "use cache";
+  cacheLife({ stale: 30, revalidate: 60, expire: 300 });
+  cacheTag(PUBLIC_CATEGORIES_TAG);
+  const supabase = createPublicClient();
   const { data, error } = await supabase
     .from("categories")
     .select("id, name, slug, description, image_url, display_order")
@@ -256,7 +285,15 @@ export async function listPublicCategories() {
 }
 
 export async function getPublicStoreInfo() {
-  const supabase = await createClient();
+  await connection();
+  return readCachedStoreInfo();
+}
+
+async function readCachedStoreInfo() {
+  "use cache";
+  cacheLife({ stale: 30, revalidate: 60, expire: 300 });
+  cacheTag(PUBLIC_STORE_INFO_TAG);
+  const supabase = createPublicClient();
   const { data, error } = await supabase
     .from("public_store_settings")
     .select("*")
@@ -339,28 +376,104 @@ async function loadComboCapacities(
   return capacities;
 }
 
-export async function listPublicCatalogue(query: Partial<CatalogueQuery>) {
+export async function listPublicSearchSuggestions(term: string) {
+  const db = createPublicClient();
+  const [{ data, error }, categories] = await Promise.all([
+    db.from("products")
+      .select("id, slug, name, brand, sku, category_id, is_featured, type, requires_expiry, product_variants!inner(id, stock_quantity, expiry_date)")
+      .eq("status", "published")
+      .eq("product_variants.is_active", true)
+      .not("product_variants.selling_price", "is", null)
+      .overrideTypes<SearchCandidate[], { merge: false }>(),
+    listPublicCategories(),
+  ]);
+  if (error) {
+    if (isMissingRelationError(error)) return [];
+    throw new AppError("DB_ERROR", "Failed to load search suggestions.", 500);
+  }
+  const categoryNames = new Map(categories.map(({ id, name }) => [id, name]));
+  const search = term.toLowerCase();
+  const matches = (data ?? []).filter((product) => {
+    const categoryName = categoryNames.get(product.category_id);
+    return categoryName !== undefined && matchesSearch(product, categoryName, search);
+  });
+  const capacities = await loadComboCapacities(db, matches.flatMap((product) =>
+    product.type === "combo" ? product.product_variants.map(({ id }) => id) : [],
+  ));
+  return matches
+    .map((product) => ({
+      product,
+      hasStock: product.product_variants.some((variant) =>
+        getVariantAvailability(product, variant, capacities).availableStock > 0,
+      ),
+    }))
+    .sort((a, b) => Number(b.hasStock) - Number(a.hasStock)
+      || Number(b.product.is_featured) - Number(a.product.is_featured)
+      || a.product.name.localeCompare(b.product.name))
+    .slice(0, 5)
+    .map(({ product: { id, slug, name } }) => ({ id, slug, name }));
+}
+
+export async function listPublicCatalogue(
+  query: Partial<CatalogueQuery>,
+  categoriesPromise = listPublicCategories(),
+) {
   const supabase = await createClient();
+  const category = query.category?.trim().toLowerCase();
+  const scopedCategories = category
+    ? (await categoriesPromise).filter((row) => row.slug.toLowerCase() === category).map((row) => row.id)
+    : [];
+  if (category && !scopedCategories.length) return filterAndSortCatalogueItems([], query);
+
+  const productQuery = supabase
+    .from("products")
+    .select("id, sku, name, slug, category_id, brand, type, is_featured, is_best_deal, is_clearance, requires_expiry, published_at")
+    .eq("status", "published");
+  const productsPromise = Promise.resolve(category ? productQuery.in("category_id", scopedCategories) : productQuery);
+  const search = query.search?.trim().toLowerCase();
+  let matchingIds: string[] | undefined;
+  if (search) {
+    const [{ data, error }, categories] = await Promise.all([productsPromise, categoriesPromise]);
+    if (!error) {
+      const categoryNames = new Map(categories.map(({ id, name }) => [id, name]));
+      matchingIds = (data ?? []).filter((product) => {
+        const categoryName = categoryNames.get(product.category_id);
+        return categoryName !== undefined && matchesSearch(product, categoryName, search);
+      }).map(({ id }) => id);
+      if (!matchingIds.length) return filterAndSortCatalogueItems([], query);
+    }
+  }
+
+  // Bound the URL length for broad searches. Final filtering still uses the same rules.
+  const scopedProducts = matchingIds && matchingIds.length <= 100 ? matchingIds : undefined;
+  const variantQuery = supabase
+    .from("product_variants")
+    .select(`id, product_id, sku, name, attributes, selling_price, original_price, stock_quantity, selling_unit, units_per_pack, low_stock_threshold, expiry_date, is_default${category && !scopedProducts ? ", products!inner()" : ""}`)
+    .eq("is_active", true);
+  const imageQuery = supabase
+    .from("product_images")
+    .select(`product_id, secure_url, is_primary${category && !scopedProducts ? ", products!inner()" : ""}`)
+    .order("display_order", { ascending: true });
+
+  if (scopedProducts) {
+    variantQuery.in("product_id", scopedProducts);
+    imageQuery.in("product_id", scopedProducts);
+  } else if (category) {
+    variantQuery.in("products.category_id", scopedCategories).eq("products.status", "published");
+    imageQuery.in("products.category_id", scopedCategories).eq("products.status", "published");
+  }
+
   const [
     { data: products, error: prodError },
     categories,
-    { data: variants },
-    { data: images },
+    { data: variantRows },
+    { data: imageRows },
     campaigns,
   ] = await Promise.all([
-    supabase
-      .from("products")
-      .select("id, sku, name, slug, category_id, brand, type, is_featured, is_best_deal, is_clearance, requires_expiry, published_at")
-      .eq("status", "published"),
-    listPublicCategories(),
-    supabase
-      .from("product_variants")
-      .select("id, product_id, sku, name, attributes, selling_price, original_price, stock_quantity, selling_unit, units_per_pack, low_stock_threshold, expiry_date, is_default, is_active")
-      .eq("is_active", true),
-    supabase
-      .from("product_images")
-      .select("id, product_id, secure_url, is_primary, display_order")
-      .order("display_order", { ascending: true }),
+    productsPromise,
+    categoriesPromise,
+    variantQuery.overrideTypes<CatalogueVariant[], { merge: false }>(),
+    imageQuery.overrideTypes<CatalogueImageRow[], { merge: false }>(),
     loadActiveDiscountRules(supabase),
   ]);
 
@@ -376,7 +489,7 @@ export async function listPublicCatalogue(query: Partial<CatalogueQuery>) {
     string,
     { primary: string; secondary: string | null }
   >();
-  for (const img of images ?? []) {
+  for (const img of imageRows ?? []) {
     const existing = imageByProduct.get(img.product_id);
     if (!existing) {
       imageByProduct.set(img.product_id, {
@@ -393,8 +506,8 @@ export async function listPublicCatalogue(query: Partial<CatalogueQuery>) {
     }
   }
 
-  const variantsByProduct = new Map<string, Array<NonNullable<typeof variants>[number] & { selling_price: number }>>();
-  for (const v of variants ?? []) {
+  const variantsByProduct = new Map<string, Array<PricedVariant & { product_id: string }>>();
+  for (const v of variantRows ?? []) {
     if (v.selling_price === null) continue;
     const list = variantsByProduct.get(v.product_id) ?? [];
     list.push({ ...v, selling_price: v.selling_price });

@@ -275,8 +275,8 @@ export function CatalogueBrowser({
           ) : (
             /* Cartelle 3-col desktop, 2-col tablet & mobile */
             <div className="grid grid-cols-2 gap-2.5 md:gap-x-3 md:gap-y-10 lg:grid-cols-3 lg:gap-x-4">
-              {items.map((product) => (
-                <ProductCard key={product.id} product={product} />
+              {items.map((product, index) => (
+                <ProductCard key={product.id} product={product} eagerImage={index === 0} />
               ))}
             </div>
           )}

@@ -3,6 +3,7 @@ All public and admin endpoints use /api/v1. JSON success: {success:true,data:{}}
 | Method | Path (relative to /api/v1) |
 |---|---|
 | GET | /products, /products/:slug, /categories, /offers, /delivery-areas, /store |
+| GET | /search-suggestions |
 | POST | /cart/validate, /checkout/whatsapp |
 | GET POST | /admin/products, /admin/categories, /admin/discounts, /admin/coupons, /admin/delivery-areas, /admin/revenue |
 | GET PATCH | /admin/products/:id, /admin/settings |
@@ -27,6 +28,8 @@ Catalogue query: search, category, minPrice, maxPrice, inStock, featured, bestDe
 Stock adjustments accept `operationId`, `variantId`, and optional `notes`. Existing delta requests use `reason`, signed `quantityChange`, and optional `isComboSale`. Counted requests use `mode: "count"`, `quantity`, and `expectedQuantity`. Send `expectedQuantity: null` for opening stock. A changed stock count or conflicting idempotency key returns 409. Variant history accepts `variantId`, `limit`, and `offset`.
 
 Cart validation includes a public thumbnail, original and selling unit prices, the effective offer price, and savings for each item. Cart-wide savings include any applied coupon. Display savings leave the checkout total calculation unchanged.
+
+Search suggestions accept a trimmed `search` parameter of 2–120 characters and return up to five published, priced products as `items` with `id`, `slug`, and `name`. Matching uses the same name, brand, SKU, and category text as the catalogue.
 
 ## Bulk product spreadsheets
 

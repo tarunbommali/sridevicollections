@@ -9,15 +9,15 @@ import { useCart } from "@/features/cart/cart-context";
 import { CartSkeleton } from "./cart-skeleton";
 import { getDictionary, useLocale } from "@/components/shared/language-switcher";
 import { InlineError } from "@/components/feedback/inline-error";
-import { useCartValidation } from "@/features/cart/use-cart-validation";
+import { cartValidationBody, useCartValidation } from "@/features/cart/use-cart-validation";
 
 export function CartView() {
   const { state, hydrated, dispatch } = useCart();
   const { shopping, catalogue } = getDictionary(useLocale());
   const [couponInput, setCouponInput] = useState("");
-  const { validated, error, loading, retry } = useCartValidation(hydrated && state.items.length ? JSON.stringify({
-    items: state.items, couponCode: state.couponCode, fulfillment: "pickup",
-  }) : null);
+  const { validated, error, loading, retry } = useCartValidation(
+    hydrated && state.items.length ? cartValidationBody(state.items, state.couponCode) : null,
+  );
 
   useEffect(() => {
     if (validated && state.items.some((item) => !item.productId)) {

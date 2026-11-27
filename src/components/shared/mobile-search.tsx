@@ -37,8 +37,8 @@ export function MobileSearch({ initialQuery }: { initialQuery?: string }) {
     const controller = new AbortController();
     const debounce = window.setTimeout(async () => {
       try {
-        const params = new URLSearchParams({ search: term, limit: "5" });
-        const response = await fetch(`/api/v1/products?${params}`, { signal: controller.signal });
+        const params = new URLSearchParams({ search: term });
+        const response = await fetch(`/api/v1/search-suggestions?${params}`, { signal: controller.signal });
         if (!response.ok) return;
         const result = await response.json();
         if (result.success && !controller.signal.aborted) setMatches({ term, items: result.data.items });

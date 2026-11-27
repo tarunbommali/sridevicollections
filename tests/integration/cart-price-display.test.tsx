@@ -1,8 +1,9 @@
-import { render, screen } from "@testing-library/react";
+import { render, renderHook, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { CartProvider, CART_STORAGE_KEY } from "@/features/cart/cart-context";
 import { CartView } from "@/features/cart/components/cart-view";
 import { validateCartOnServer } from "@/features/checkout/service";
+import { cartValidationBody, useCartValidation } from "@/features/cart/use-cart-validation";
 
 const { from } = vi.hoisted(() => ({ from: vi.fn() }));
 vi.mock("@/lib/server", () => ({ createClient: async () => ({ from }) }));
@@ -10,6 +11,26 @@ vi.mock("@/lib/server", () => ({ createClient: async () => ({ from }) }));
 afterEach(() => {
   localStorage.removeItem(CART_STORAGE_KEY);
   vi.unstubAllGlobals();
+});
+
+it("reuses a recent pickup preview on remount and refreshes it for a different quantity", async () => {
+  const fetch = vi.fn().mockImplementation(() => Promise.resolve(Response.json({
+    success: true, data: { issues: [] },
+  })));
+  vi.stubGlobal("fetch", fetch);
+  const item = { variantId: "preview-test", quantity: 2, productId: "product" };
+  const pickup = renderHook(() => useCartValidation(cartValidationBody([item], null)));
+  await waitFor(() => expect(pickup.result.current.validated).toBeDefined());
+  pickup.unmount();
+
+  const checkout = renderHook(({ quantity }) => useCartValidation(
+    cartValidationBody([{ ...item, quantity }], null, "pickup", "ignored-zone"),
+  ), { initialProps: { quantity: 2 } });
+  await waitFor(() => expect(checkout.result.current.validated).toBeDefined());
+  expect(fetch).toHaveBeenCalledTimes(1);
+  checkout.rerender({ quantity: 3 });
+  await waitFor(() => expect(checkout.result.current.validated).toBeDefined());
+  expect(fetch).toHaveBeenCalledTimes(2);
 });
 
 it("shows a variant thumbnail and server-calculated prices, offer, and savings without changing the amount due", async () => {

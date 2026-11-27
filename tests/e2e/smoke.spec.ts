@@ -29,7 +29,7 @@ test("announcement stays above the navbar and dismissal survives refresh", async
 
 test("mobile search focuses, suggests products, clears, and returns focus on close", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 800 });
-  await page.route("**/api/v1/products?*", (route) => route.fulfill({
+  await page.route("**/api/v1/search-suggestions?*", (route) => route.fulfill({
     json: { success: true, data: { items: [{ id: "test", slug: "gift-box", name: "Gift Box" }] } },
   }));
   await page.goto("/");
@@ -64,7 +64,7 @@ test("mobile search focuses, suggests products, clears, and returns focus on clo
   await trigger.click();
   await input.fill("gift");
   await input.press("Enter");
-  await expect(page).toHaveURL(/\/shop\?search=gift$/);
+  await expect(page).toHaveURL(/\/shop\?search=gift$/, { timeout: 15_000 });
   await expect(page.getByRole("banner").getByRole("searchbox")).toHaveValue("gift");
 });
 

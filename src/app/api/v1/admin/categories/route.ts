@@ -1,3 +1,5 @@
+import { revalidateTag } from "next/cache";
+import { PUBLIC_CATEGORIES_TAG } from "@/features/storefront/service";
 import { apiError, apiSuccess } from "@/lib/api/response";
 import {
   handleAdminApiError,
@@ -42,6 +44,7 @@ export async function POST(request: Request) {
 
   try {
     const category = await createAdminCategory(parsed.data);
+    revalidateTag(PUBLIC_CATEGORIES_TAG, { expire: 0 });
     return apiSuccess({ category }, 201, NO_STORE_HEADERS);
   } catch (error) {
     return handleAdminApiError(error);

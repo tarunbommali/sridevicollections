@@ -23,17 +23,21 @@ function getCollectionIcon(slug: string, name: string) {
 }
 
 export default async function StorefrontHomePage() {
-  const [catalogue, categories, store] = await Promise.all([
-    listPublicCatalogue({ limit: 50 }),
-    listPublicCategories(),
+  const categoriesPromise = listPublicCategories();
+  const [categories, store] = await Promise.all([
+    categoriesPromise,
     getPublicStoreInfo(),
   ]);
 
   const categoryImages: Record<string, string> = {};
-  for (const item of catalogue.items) {
-    const imageUrl = item.primaryImageUrl ?? item.secondaryImageUrl;
-    if (imageUrl && !categoryImages[item.categorySlug]) {
-      categoryImages[item.categorySlug] = imageUrl;
+  const fallbackCategories = new Set(categories.slice(12).filter((category) => !category.image_url).map((category) => category.slug));
+  if (fallbackCategories.size) {
+    const { items } = await listPublicCatalogue({ limit: 50 }, categoriesPromise);
+    for (const item of items) {
+      const imageUrl = item.primaryImageUrl ?? item.secondaryImageUrl;
+      if (imageUrl && fallbackCategories.has(item.categorySlug) && !categoryImages[item.categorySlug]) {
+        categoryImages[item.categorySlug] = imageUrl;
+      }
     }
   }
   categories.slice(0, 12).forEach((cat, idx) => {

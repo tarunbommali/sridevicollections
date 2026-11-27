@@ -1,3 +1,5 @@
+import { revalidateTag } from "next/cache";
+import { PUBLIC_STORE_INFO_TAG } from "@/features/storefront/service";
 import { apiError, apiSuccess } from "@/lib/api/response";
 import {
   handleAdminApiError,
@@ -45,6 +47,7 @@ export async function PATCH(request: Request) {
       parsed.data,
       auth.profile.id,
     );
+    revalidateTag(PUBLIC_STORE_INFO_TAG, { expire: 0 });
     return apiSuccess({ settings }, 200, NO_STORE_HEADERS);
   } catch (error) {
     return handleAdminApiError(error);

@@ -3,6 +3,23 @@
 import { useEffect, useState } from "react";
 import type { ValidatedCartResponse } from "@/features/checkout/service";
 
+const PREVIEW_TTL_MS = 10_000;
+let recentPreview: { body: string; data: ValidatedCartResponse; expiresAt: number } | undefined;
+
+export function cartValidationBody(
+  items: ReadonlyArray<{ variantId: string; quantity: number }>,
+  couponCode: string | null,
+  fulfillment: "pickup" | "delivery" = "pickup",
+  areaId: string | null = null,
+) {
+  return JSON.stringify({
+    items: items.map(({ variantId, quantity }) => ({ variantId, quantity })),
+    couponCode,
+    fulfillment,
+    areaId: fulfillment === "delivery" ? areaId : null,
+  });
+}
+
 export function useCartValidation(body: string | null) {
   const [attempt, setAttempt] = useState(0);
   const [result, setResult] = useState<{ body: string; attempt: number } & (
@@ -14,6 +31,10 @@ export function useCartValidation(body: string | null) {
     const controller = new AbortController();
     const timeout = AbortSignal.timeout(15_000);
     async function validate(requestBody: string) {
+      if (attempt === 0 && recentPreview?.body === requestBody && recentPreview.expiresAt > Date.now()) {
+        setResult({ body: requestBody, attempt, data: recentPreview.data });
+        return;
+      }
       try {
         const response = await fetch("/api/v1/cart/validate", {
           method: "POST",
@@ -27,7 +48,13 @@ export function useCartValidation(body: string | null) {
         }
         const json = await response.json();
         if (!response.ok || !json.success) throw new Error("Validation failed");
-        if (!controller.signal.aborted) setResult({ body: requestBody, attempt, data: json.data });
+        if (!controller.signal.aborted) {
+          const data: ValidatedCartResponse = json.data;
+          if (Array.isArray(data.issues) && data.issues.length === 0) {
+            recentPreview = { body: requestBody, data, expiresAt: Date.now() + PREVIEW_TTL_MS };
+          }
+          setResult({ body: requestBody, attempt, data });
+        }
       } catch {
         if (!controller.signal.aborted) setResult({
           body: requestBody, attempt,

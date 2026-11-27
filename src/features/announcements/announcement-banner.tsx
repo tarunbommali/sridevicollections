@@ -21,7 +21,10 @@ export function AnnouncementBanner() {
 
   useEffect(() => {
     const controller = new AbortController();
+    let loading = false;
     async function load() {
+      if (document.hidden || loading) return;
+      loading = true;
       try {
         const response = await fetch("/api/v1/announcement", { signal: controller.signal });
         if (!response.ok) return;
@@ -38,10 +41,16 @@ export function AnnouncementBanner() {
         setNow(Date.now());
         setCurrent(announcement);
       } catch { /* Store navigation remains available if the campaign cannot load. */ }
+      finally { loading = false; }
     }
     void load();
     const refresh = window.setInterval(load, 30_000);
-    return () => { controller.abort(); window.clearInterval(refresh); };
+    document.addEventListener("visibilitychange", load);
+    return () => {
+      controller.abort();
+      window.clearInterval(refresh);
+      document.removeEventListener("visibilitychange", load);
+    };
   }, []);
 
   const endsAt = current?.ends_at;

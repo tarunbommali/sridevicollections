@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/shared/empty-state";
 import { InlineError } from "@/components/feedback/inline-error";
 import { useCart } from "@/features/cart/cart-context";
-import { useCartValidation } from "@/features/cart/use-cart-validation";
+import { cartValidationBody, useCartValidation } from "@/features/cart/use-cart-validation";
 import { useOrderConfirmation } from "./order-confirmation";
 import { getOrderPriceBreakdown } from "@/features/checkout/local-orders";
 import type { DeliveryZoneRow } from "@/features/delivery/service";
@@ -39,10 +39,9 @@ export function CheckoutView({
   const [notes, setNotes] = useState("");
   const [language, setLanguage] = useState<"en" | "te">("en");
   const [couponInput, setCouponInput] = useState("");
-  const validationBody = hydrated && orderingEnabled && state.items.length ? JSON.stringify({
-    items: state.items, couponCode: state.couponCode, fulfillment,
-    areaId: fulfillment === "delivery" ? areaId || null : null,
-  }) : null;
+  const validationBody = hydrated && orderingEnabled && state.items.length
+    ? cartValidationBody(state.items, state.couponCode, fulfillment, areaId || null)
+    : null;
   const validation = useCartValidation(validationBody);
   const [review, setReview] = useState<{ body: string | null; data: ValidatedCartResponse }>();
   const validated = review && review.body === validationBody ? review.data : validation.validated;
