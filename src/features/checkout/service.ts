@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { createPublicClient } from "@/lib/server";
 import { AppError } from "@/lib/errors/app-error";
 import { getExpiryStatus } from "@/features/inventory/service";
-import { validateAggregateComponentDemand } from "@/features/combos/service";
+import { computeComboCapacity, validateAggregateComponentDemand } from "@/features/combos/service";
 import {
   buildDiscountRules,
   calculateCartPricing,
@@ -40,6 +40,7 @@ export interface ValidatedCartResponse {
     variantName: string;
     sku: string;
     quantity: number;
+    availableStock: number | null;
     thumbnailUrl: string | null;
     originalUnitPrice: number | null;
     sellingUnitPrice: number;
@@ -47,6 +48,7 @@ export interface ValidatedCartResponse {
     automaticDiscountName: string | null;
     discountPercent: number;
     savingsAmount: number;
+    lineSubtotal: number;
     lineTotal: number;
   }>;
 }
@@ -342,6 +344,18 @@ async function evaluateCart(
   const lineDetails = pricing.lines.map((line) => {
     const meta = lineMeta.get(line.variantId)!;
     const originalUnitPrice = variantMap.get(line.variantId)?.original_price ?? null;
+    const components = comboMap.get(line.variantId);
+    const stockForLine = (variantId: string, required: number) => {
+      const stock = stockByVariant.get(variantId);
+      if (stock == null) return null;
+      const otherDemand = (demandCheck.totalDemandByVariant.get(variantId) ?? 0) - line.quantity * required;
+      return Math.max(0, stock - otherDemand);
+    };
+    const availableStock = components
+      ? computeComboCapacity(components.map(({ componentVariantId, quantityRequired }) => ({
+        quantityRequired, stockQuantity: stockForLine(componentVariantId, quantityRequired),
+      })))
+      : stockForLine(line.variantId, 1);
     const { savingsPerUnit, percentOff } = getDisplayDiscount(
       line.baseUnitPrice, line.effectiveUnitPrice, originalUnitPrice,
     );
@@ -353,6 +367,7 @@ async function evaluateCart(
       variantName: meta.variantName,
       sku: meta.sku,
       quantity: line.quantity,
+      availableStock,
       thumbnailUrl: imageByVariant.get(line.variantId) ?? imageByProduct.get(line.productId) ?? null,
       originalUnitPrice,
       sellingUnitPrice: line.baseUnitPrice,
@@ -360,6 +375,7 @@ async function evaluateCart(
       automaticDiscountName: line.automaticDiscountName,
       discountPercent: percentOff,
       savingsAmount: savingsPerUnit * line.quantity,
+      lineSubtotal: line.lineSubtotalAfterAuto,
       lineTotal: line.lineTotal,
     };
   });

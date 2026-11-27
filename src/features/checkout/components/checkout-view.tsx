@@ -1,16 +1,18 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { X } from "lucide-react";
+import { Info, MessageCircle, Plus, Store, Truck } from "lucide-react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { getDictionary, useLocale } from "@/components/shared/language-switcher";
 import { EmptyState } from "@/components/shared/empty-state";
 import { InlineError } from "@/components/feedback/inline-error";
 import { useCart } from "@/features/cart/cart-context";
+import { formatRupees, hasMeaningfulVariant } from "@/features/cart/display";
 import { cartValidationBody, useCartValidation } from "@/features/cart/use-cart-validation";
 import { useOrderConfirmation } from "./order-confirmation";
 import { getOrderPriceBreakdown } from "@/features/checkout/local-orders";
+import { readCheckoutDraft, saveCheckoutDraft, type CheckoutDraft } from "@/features/checkout/contact-draft";
 import type { DeliveryZoneRow } from "@/features/delivery/service";
 import type { ValidatedCartResponse } from "@/features/checkout/service";
 
@@ -27,20 +29,21 @@ export function CheckoutView({
   homeDeliveryEnabled,
   orderingEnabled,
 }: CheckoutViewProps) {
-  const { state, hydrated, dispatch } = useCart();
-  const { checkout: labels } = getDictionary(useLocale());
+  const { state, hydrated } = useCart();
+  const language = useLocale();
+  const { checkout: labels } = getDictionary(language);
   const orderConfirmation = useOrderConfirmation();
-  const [fulfillment, setFulfillment] = useState<"pickup" | "delivery">(
-    pickupEnabled ? "pickup" : "delivery",
-  );
-  const [areaId, setAreaId] = useState(zones[0]?.id ?? "");
-  const [phone, setPhone] = useState("");
-  const [name, setName] = useState("");
-  const [address, setAddress] = useState("");
-  const [landmark, setLandmark] = useState("");
-  const [notes, setNotes] = useState("");
-  const [language, setLanguage] = useState<"en" | "te">("en");
-  const [couponInput, setCouponInput] = useState("");
+  const [draft, setDraft] = useState<CheckoutDraft>(() => readCheckoutDraft() ?? {
+    fulfillment: pickupEnabled ? "pickup" : "delivery", areaId: zones[0]?.id ?? "",
+    phone: "", name: "", address: "", landmark: "", notes: "",
+  });
+  const { phone, name, address, landmark, notes } = draft;
+  const [initiallyOpenNotes] = useState(() => Boolean(notes));
+  const fulfillment = !pickupEnabled ? "delivery" : !homeDeliveryEnabled ? "pickup" : draft.fulfillment;
+  const areaId = zones.some((zone) => zone.id === draft.areaId) ? draft.areaId : zones[0]?.id ?? "";
+  const [invalidField, setInvalidField] = useState<"phone" | "address">();
+  const phoneInput = useRef<HTMLInputElement>(null);
+  const addressInput = useRef<HTMLTextAreaElement>(null);
   const validationBody = hydrated && orderingEnabled && state.items.length
     ? cartValidationBody(state.items, state.couponCode, fulfillment, areaId || null)
     : null;
@@ -53,14 +56,17 @@ export function CheckoutView({
   const pricing = validated?.pricing;
   const breakdown = validated ? getOrderPriceBreakdown(validated) : null;
   const deliveryKnown = !!validated && (fulfillment === "pickup" || validated.delivery.eligible);
-  const otherIssues = validated?.issues.filter((issue) => issue !== pricing?.couponError) ?? [];
+  const issues = validated?.issues ?? [];
   const pending = orderConfirmation.pending;
   const submitLabel = pending ? labels.reviewConfirmation : submitting ? labels.preparing : labels.sendOrder;
+  const total = deliveryKnown ? validated.grandTotal : pricing?.finalSubtotal;
+  const itemCount = state.items.reduce((count, item) => count + item.quantity, 0);
 
-  function changeCoupon(couponCode: string | null) {
-    setReview(undefined);
-    setError(null);
-    dispatch({ type: "SET_COUPON", couponCode });
+  function changeField<K extends keyof CheckoutDraft>(field: K, value: CheckoutDraft[K]) {
+    const next = { ...draft, [field]: value };
+    setDraft(next);
+    saveCheckoutDraft(next);
+    if (field === invalidField) setInvalidField(undefined);
   }
 
   if (!hydrated) {
@@ -108,6 +114,16 @@ export function CheckoutView({
       return;
     }
     if (requestInFlight.current || !validated || validated.issues.length) return;
+    if (!/^\d{10}$/.test(phone)) {
+      setInvalidField("phone");
+      phoneInput.current?.focus();
+      return;
+    }
+    if (fulfillment === "delivery" && address.trim().length < 5) {
+      setInvalidField("address");
+      addressInput.current?.focus();
+      return;
+    }
     requestInFlight.current = true;
     setError(null);
     setSubmitting(true);
@@ -123,7 +139,7 @@ export function CheckoutView({
           couponCode: state.couponCode,
           fulfillment,
           areaId: fulfillment === "delivery" ? areaId || null : null,
-          phone,
+          phone: `+91${phone}`,
           name: name.trim() || null,
           address: fulfillment === "delivery" ? address : null,
           landmark: landmark.trim() || null,
@@ -163,229 +179,156 @@ export function CheckoutView({
     }
   }
 
+  const inputClass = "mt-1.5 min-h-12 w-full rounded-lg border border-border bg-card px-3 text-[16px]";
+  const fieldClass = "block text-sm font-medium text-muted-foreground";
+  const methods = (["pickup", "delivery"] as const).filter((method) => method === "pickup" ? pickupEnabled : homeDeliveryEnabled);
+
   return (
-    <form onSubmit={handleCheckout} className="space-y-6">
-      {validation.error && <InlineError><p>{validation.error}</p>
-        <Button type="button" variant="outline" className="mt-2" onClick={() => { setReview(undefined); validation.retry(); }}>Try again</Button>
-      </InlineError>}
+    <form onSubmit={handleCheckout} noValidate className="grid items-start gap-4 max-md:pb-20 md:grid-cols-[minmax(0,1fr)_minmax(0,0.9fr)] md:gap-x-8">
+      <div className="min-w-0 space-y-4">
+        {validation.error && <InlineError><p>{validation.error}</p>
+          <Button type="button" variant="outline" className="mt-2 rounded-lg normal-case tracking-normal" onClick={() => { setReview(undefined); validation.retry(); }}>{labels.tryAgain}</Button>
+        </InlineError>}
 
-      <div className="space-y-3 rounded-xl border border-border bg-card p-5">
-        <h2 className="text-base font-semibold text-foreground">
-          1. Fulfillment Option
-        </h2>
-        <div className="flex flex-wrap gap-3">
-          {pickupEnabled ? (
-            <Button
-              type="button"
-              variant={fulfillment === "pickup" ? "default" : "outline"}
-              onClick={() => setFulfillment("pickup")}
-            >
-              Store Pickup (Free)
-            </Button>
-          ) : null}
-          {homeDeliveryEnabled ? (
-            <Button
-              type="button"
-              variant={fulfillment === "delivery" ? "default" : "outline"}
-              onClick={() => setFulfillment("delivery")}
-            >
-              Home Delivery
-            </Button>
-          ) : null}
-        </div>
-
-        {fulfillment === "delivery" ? (
-          <div className="pt-2">
-            <label
-              htmlFor="chk-area"
-              className="block text-sm font-medium text-foreground"
-            >
-              Delivery Area
-            </label>
-            <select
-              id="chk-area"
-              value={areaId}
-              onChange={(e) => setAreaId(e.target.value)}
-              className="mt-1 min-h-11 w-full rounded-lg border border-border bg-card px-3 text-sm"
-            >
-              {zones.map((zone) => (
-                <option key={zone.id} value={zone.id}>
-                  {zone.name} (Min ₹{zone.minimum_order_amount}, Fee ₹
-                  {zone.delivery_charge})
-                </option>
-              ))}
-            </select>
+        <section aria-labelledby="checkout-methods" className="space-y-2">
+          <h2 id="checkout-methods" className="text-base font-semibold">{labels.pickupDelivery}</h2>
+          <div className="space-y-2" role={methods.length > 1 ? "radiogroup" : undefined} aria-labelledby={methods.length > 1 ? "checkout-methods" : undefined}>
+            {methods.map((method) => {
+              const pickup = method === "pickup";
+              const Icon = pickup ? Store : Truck;
+              const selected = fulfillment === method;
+              const content = <>
+                <Icon aria-hidden="true" className="size-5 shrink-0 text-primary" />
+                <span className="min-w-0 flex-1">
+                  <span className="block text-sm font-semibold">{pickup ? labels.storePickup : labels.homeDelivery}</span>
+                  <span className="block text-sm text-muted-foreground">{pickup ? labels.pickupDescription : labels.deliveryDescription}</span>
+                </span>
+                {pickup && <span className="text-sm font-medium text-success-text">{labels.free}</span>}
+              </>;
+              const rowClass = "flex items-center gap-3 rounded-lg border bg-card px-3 py-2.5";
+              return methods.length === 1 ? <div key={method} className={rowClass + " border-border"}>{content}</div> : (
+                <label key={method} className={rowClass + (selected ? " cursor-pointer border-primary" : " cursor-pointer border-border")}>
+                  <input type="radio" name="checkout-fulfillment" value={method} checked={selected}
+                    onChange={() => changeField("fulfillment", method)} className="size-4 shrink-0 accent-primary" />
+                  {content}
+                </label>
+              );
+            })}
           </div>
-        ) : null}
-      </div>
-
-      <div className="space-y-4 rounded-xl border border-border bg-card p-5">
-        <h2 className="text-base font-semibold text-foreground">
-          2. Contact Details
-        </h2>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div>
-            <label
-              htmlFor="chk-phone"
-              className="block text-sm font-medium text-foreground"
-            >
-              WhatsApp / Mobile Number *
-            </label>
-            <input
-              id="chk-phone"
-              type="tel"
-              required
-              value={phone}
-              onChange={(e) => setPhone(e.target.value)}
-              placeholder="10-digit mobile number"
-              className="mt-1 min-h-11 w-full rounded-lg border border-border bg-card px-3 text-sm"
-            />
-          </div>
-
-          <div>
-            <label
-              htmlFor="chk-name"
-              className="block text-sm font-medium text-foreground"
-            >
-              Name (optional)
-            </label>
-            <input
-              id="chk-name"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              className="mt-1 min-h-11 w-full rounded-lg border border-border bg-card px-3 text-sm"
-            />
-          </div>
-        </div>
-
-        {fulfillment === "delivery" ? (
-          <div className="space-y-3">
+          {fulfillment === "delivery" && (
             <div>
-              <label
-                htmlFor="chk-address"
-                className="block text-sm font-medium text-foreground"
-              >
-                Delivery Address *
-              </label>
-              <textarea
-                id="chk-address"
-                required
-                rows={2}
-                value={address}
-                onChange={(e) => setAddress(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-border bg-card p-3 text-sm"
-              />
+              <label htmlFor="chk-area" className={fieldClass}>{labels.deliveryArea}</label>
+              <select id="chk-area" value={areaId} onChange={(event) => changeField("areaId", event.target.value)} className={inputClass}>
+                {zones.length === 0 && <option value="">{labels.noDeliveryAreas}</option>}
+                {zones.map((zone) => <option key={zone.id} value={zone.id}>
+                  {zone.name} ({labels.zoneMinimum} ₹{zone.minimum_order_amount}, {labels.zoneFee} ₹{zone.delivery_charge})
+                </option>)}
+              </select>
+            </div>
+          )}
+        </section>
+
+        <section aria-labelledby="checkout-contact" className="space-y-3">
+          <h2 id="checkout-contact" className="text-base font-semibold">{labels.contactDetails}</h2>
+          <div>
+            <label htmlFor="chk-phone" className={fieldClass}>{labels.mobileNumber} *</label>
+            <div className="mt-1.5 flex min-h-12 items-center rounded-lg border border-border bg-card focus-within:outline-2 focus-within:-outline-offset-2 focus-within:outline-primary">
+              <span id="checkout-country-code" className="shrink-0 border-r border-border px-2.5 text-sm text-muted-foreground">+91</span>
+              <input ref={phoneInput} id="chk-phone" type="tel" inputMode="numeric" autoComplete="tel-national"
+                required maxLength={32} value={phone} placeholder={labels.phonePlaceholder}
+                aria-invalid={invalidField === "phone"} aria-describedby={invalidField === "phone" ? "checkout-country-code chk-phone-error" : "checkout-country-code chk-phone-hint"}
+                className="min-h-11 min-w-0 flex-1 bg-transparent px-2.5 text-[16px] focus-visible:outline-none!"
+                onChange={(event) => {
+                  const digits = event.target.value.replace(/\D/g, "");
+                  changeField("phone", digits.length === 12 && digits.startsWith("91") ? digits.slice(2) : digits);
+                }} />
+            </div>
+            {invalidField === "phone" ? (
+              <p id="chk-phone-error" role="alert" className="mt-1 text-sm text-destructive">{labels.invalidPhone}</p>
+            ) : <p id="chk-phone-hint" className="mt-1 text-sm text-muted-foreground">{labels.phoneHint}</p>}
+          </div>
+          <div>
+            <label htmlFor="chk-name" className={fieldClass}>{labels.optionalName}</label>
+            <input id="chk-name" autoComplete="name" maxLength={80} value={name} placeholder={labels.namePlaceholder}
+              onChange={(event) => changeField("name", event.target.value)} className={inputClass} />
+          </div>
+          {fulfillment === "delivery" && <>
+            <div>
+              <label htmlFor="chk-address" className={fieldClass}>{labels.address} *</label>
+              <textarea ref={addressInput} id="chk-address" autoComplete="street-address" required rows={2} maxLength={300} value={address}
+                aria-invalid={invalidField === "address"} aria-describedby={invalidField === "address" ? "chk-address-error" : undefined}
+                onChange={(event) => changeField("address", event.target.value)} className={inputClass + " py-2"} />
+              {invalidField === "address" && <p id="chk-address-error" role="alert" className="mt-1 text-sm text-destructive">{labels.invalidAddress}</p>}
             </div>
             <div>
-              <label
-                htmlFor="chk-landmark"
-                className="block text-sm font-medium text-foreground"
-              >
-                Landmark (optional)
-              </label>
-              <input
-                id="chk-landmark"
-                value={landmark}
-                onChange={(e) => setLandmark(e.target.value)}
-                className="mt-1 min-h-11 w-full rounded-lg border border-border bg-card px-3 text-sm"
-              />
+              <label htmlFor="chk-landmark" className={fieldClass}>{labels.landmark}</label>
+              <input id="chk-landmark" maxLength={120} value={landmark} onChange={(event) => changeField("landmark", event.target.value)} className={inputClass} />
             </div>
-          </div>
-        ) : null}
-
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div>
-            <label
-              htmlFor="chk-notes"
-              className="block text-sm font-medium text-foreground"
-            >
-              Order Notes (optional)
-            </label>
-            <input
-              id="chk-notes"
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              className="mt-1 min-h-11 w-full rounded-lg border border-border bg-card px-3 text-sm"
-            />
-          </div>
-          <div>
-            <label
-              htmlFor="chk-lang"
-              className="block text-sm font-medium text-foreground"
-            >
-              Message Language
-            </label>
-            <select
-              id="chk-lang"
-              value={language}
-              onChange={(e) => setLanguage(e.target.value as "en" | "te")}
-              className="mt-1 min-h-11 w-full rounded-lg border border-border bg-card px-3 text-sm"
-            >
-              <option value="en">English</option>
-              <option value="te">తెలుగు (Telugu)</option>
-            </select>
-          </div>
-        </div>
+          </>}
+          <details open={initiallyOpenNotes}>
+            <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-2 text-sm font-medium text-primary [&::-webkit-details-marker]:hidden">
+              <Plus aria-hidden="true" className="size-4" />
+              {labels.addNotes}
+            </summary>
+            <label htmlFor="chk-notes" className="sr-only">{labels.addNotes}</label>
+            <textarea id="chk-notes" rows={2} maxLength={300} value={notes} onChange={(event) => changeField("notes", event.target.value)} className={inputClass + " py-2"} />
+          </details>
+        </section>
       </div>
 
-      {validation.loading && <p role="status" className="text-sm text-muted-foreground">Checking your cart…</p>}
-      {otherIssues.length > 0 ? <InlineError>
-        {otherIssues.map((issue, index) => <p key={index}>{issue}</p>)}
-        <Link href="/cart" className="mt-2 inline-block font-medium underline">Review cart</Link>
-      </InlineError> : null}
-      <section aria-labelledby="checkout-summary" className="space-y-3 rounded-xl border border-border bg-card p-4 text-sm sm:p-5">
-        <h2 id="checkout-summary" className="text-base font-semibold">Order summary</h2>
-        {breakdown && <dl className="space-y-2">
-          {breakdown.totalMrp !== null && <div className="flex justify-between gap-2"><dt>Total MRP</dt><dd>₹{breakdown.totalMrp}</dd></div>}
-          {breakdown.productDiscount > 0 && <div className="flex justify-between gap-2"><dt>Product discount</dt><dd className="text-success-text">−₹{breakdown.productDiscount}</dd></div>}
-          <div className="flex justify-between gap-2"><dt>Items subtotal</dt><dd>₹{breakdown.itemsSubtotal}</dd></div>
-          {breakdown.couponDiscount > 0 && <div className="flex justify-between gap-2"><dt>Coupon discount ({breakdown.couponCode})</dt><dd className="text-success-text">−₹{breakdown.couponDiscount}</dd></div>}
-        </dl>}
-        <div className="space-y-2 border-y border-border py-3">
-          <label htmlFor="checkout-coupon" className="font-medium">Have a coupon code?</label>
-          <div className="flex gap-2">
-            <input id="checkout-coupon" value={couponInput} maxLength={32} onChange={(event) => setCouponInput(event.target.value.replace(/\s+/g, "").toUpperCase())}
-              onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); if (couponInput.trim() && !submitting) changeCoupon(couponInput); } }}
-              placeholder="Enter coupon code" className="min-h-11 min-w-0 flex-1 rounded-md border border-border px-3 font-mono uppercase placeholder:font-sans placeholder:normal-case" />
-            <Button type="button" variant="outline" disabled={!couponInput.trim() || submitting} onClick={() => changeCoupon(couponInput)}>Apply</Button>
+      <div className="grid min-w-0 gap-3">
+        <section aria-labelledby="checkout-summary" className="space-y-3 border-t border-border pt-4 text-sm md:rounded-lg md:border md:bg-card md:p-4">
+          <div className="flex flex-wrap items-center justify-between gap-x-3">
+            <h2 id="checkout-summary" className="text-base font-semibold">{labels.summary}</h2>
+            <Link href="/cart" className="inline-flex min-h-11 items-center text-sm font-medium text-primary hover:underline">{labels.editCart}</Link>
           </div>
-          {state.couponCode && <div className="flex flex-wrap items-center gap-x-2">
-            <span className="font-semibold">{pricing?.couponCode ?? state.couponCode}</span>
-            <Button type="button" size="icon" variant="ghost" aria-label="Remove coupon"
-              onClick={() => { setCouponInput(""); changeCoupon(null); }} disabled={submitting}><X aria-hidden="true" /></Button>
-          </div>}
-          {pricing?.couponError && <InlineError>{pricing.couponError}</InlineError>}
-        </div>
-        {validated && <dl className="space-y-2">
-          <div className="flex justify-between gap-2"><dt>Delivery</dt><dd>{deliveryKnown ? `₹${validated.delivery.deliveryCharge}` : "To be confirmed"}</dd></div>
-          <div className="flex justify-between gap-2 border-t border-border pt-2 text-base font-semibold">
-            <dt>{deliveryKnown ? "Total" : "Total (excluding delivery)"}</dt><dd>₹{deliveryKnown ? validated.grandTotal : pricing?.finalSubtotal}</dd>
-          </div>
-          {validated.totalSavings > 0 && <div className="flex justify-between gap-2 rounded-md bg-success/10 px-3 py-2 font-medium text-success-text">
-            <dt>Your total savings</dt><dd>₹{validated.totalSavings}</dd>
-          </div>}
-        </dl>}
-      </section>
+          {validation.loading && <p role="status" className="text-muted-foreground">{labels.checkingCart}</p>}
+          {issues.length > 0 && <InlineError>
+            {issues.map((issue, index) => <p key={index}>{issue}</p>)}
+          </InlineError>}
+          {!!validated?.lineDetails?.length && <ul className="divide-y divide-border border-b border-border">
+            {validated.lineDetails.map((line) => (
+              <li key={line.variantId} className="flex justify-between gap-3 py-2.5">
+                <div className="min-w-0">
+                  <p className="font-medium wrap-anywhere">{line.productName}</p>
+                  {hasMeaningfulVariant(line.variantName) && <p className="text-xs text-muted-foreground">{line.variantName}</p>}
+                  <p className="text-xs text-muted-foreground">{line.quantity} × {formatRupees(line.effectiveUnitPrice)}</p>
+                </div>
+                <span className="shrink-0">{formatRupees(line.lineSubtotal ?? line.lineTotal)}</span>
+              </li>
+            ))}
+          </ul>}
+          {breakdown && <dl className="space-y-2">
+            <div className="flex justify-between gap-2">
+              <dt className="text-muted-foreground">{(itemCount === 1 ? labels.itemCountOne : labels.itemCountMany).replace("{count}", String(itemCount))}</dt>
+              <dd className="shrink-0">{formatRupees(breakdown.itemsSubtotal)}</dd>
+            </div>
+            {breakdown.couponDiscount > 0 && <div className="flex justify-between gap-2"><dt className="text-muted-foreground">{labels.couponDiscount} ({breakdown.couponCode})</dt><dd className="shrink-0 text-success-text">−{formatRupees(breakdown.couponDiscount)}</dd></div>}
+            <div className="flex justify-between gap-2">
+              <dt className="text-muted-foreground">{fulfillment === "pickup" ? labels.storePickup : labels.homeDelivery}</dt>
+              <dd className="shrink-0">{!deliveryKnown ? labels.confirmDelivery : validated?.delivery.deliveryCharge ? formatRupees(validated.delivery.deliveryCharge) : <span className="text-success-text">{labels.free}</span>}</dd>
+            </div>
+            {breakdown.totalSavings > 0 && <div className="flex justify-between gap-2 font-medium text-success-text"><dt>{labels.totalSavings}</dt><dd className="shrink-0">{formatRupees(breakdown.totalSavings)}</dd></div>}
+          </dl>}
+          {total !== undefined && <dl className="border-t border-border pt-3">
+            <div className="flex items-center justify-between gap-2 font-semibold">
+              <dt>{deliveryKnown ? labels.total : labels.estimatedTotal}</dt><dd className="shrink-0 text-base text-primary">{formatRupees(total)}</dd>
+            </div>
+          </dl>}
+          {error && <InlineError>{error}</InlineError>}
+        </section>
 
-      <div className="space-y-2 max-md:sticky max-md:bottom-[var(--mobile-nav-height)] max-md:z-10 max-md:-mx-4 max-md:border-t max-md:border-border max-md:bg-card max-md:px-4 max-md:py-2">
-        {error && <InlineError>{error}</InlineError>}
-        <div role="group" aria-label={labels.actions} className="flex items-stretch gap-2 md:justify-end">
-          <Link
-            href="/cart"
-            className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-lg border border-border bg-background px-3 py-2 text-sm font-medium text-foreground hover:bg-accent focus-visible:outline-2 focus-visible:outline-primary md:px-5"
-          >
-            {labels.backToCart}
-          </Link>
-          <Button
-            type={pending ? "button" : "submit"}
-            variant="whatsapp"
-            className="min-w-0 rounded-lg max-md:flex-1 max-md:px-3 max-md:text-center max-md:text-sm max-md:whitespace-normal max-md:normal-case max-md:tracking-normal"
+        <div role="group" aria-label={labels.actions} className="mobile-purchase-action">
+          <Button type={pending ? "button" : "submit"} variant="whatsapp"
+            className="min-h-12 w-full rounded-lg bg-success px-3 text-center text-sm whitespace-normal normal-case tracking-normal"
             onClick={pending ? orderConfirmation.resume : undefined}
-            disabled={!pending && (submitting || !validated || validated.issues.length > 0)}
-          >
-            {submitLabel}
+            disabled={!pending && (submitting || !validated || validated.issues.length > 0)}>
+            <MessageCircle aria-hidden="true" />{submitLabel}
           </Button>
         </div>
+        <p className="flex items-start gap-2 text-sm text-muted-foreground">
+          <Info aria-hidden="true" className="mt-0.5 size-4 shrink-0" />{labels.confirmationNotice}
+        </p>
       </div>
     </form>
   );

@@ -58,6 +58,7 @@ export function validateAggregateComponentDemand(
   | { ok: true; totalDemandByVariant: Map<string, number> }
   | {
       ok: false;
+      totalDemandByVariant: Map<string, number>;
       shortages: Array<{
         variantId: string;
         requested: number;
@@ -101,7 +102,7 @@ export function validateAggregateComponentDemand(
   }
 
   if (shortages.length > 0) {
-    return { ok: false, shortages };
+    return { ok: false, totalDemandByVariant, shortages };
   }
 
   return { ok: true, totalDemandByVariant };

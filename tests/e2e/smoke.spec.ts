@@ -54,7 +54,21 @@ test("mobile search focuses, suggests products, clears, and returns focus on clo
   const dialog = page.getByRole("dialog", { name: "Search products" });
   const input = dialog.getByRole("searchbox");
   await expect(input).toBeFocused();
+  const close = dialog.getByRole("button", { name: "Close search" });
+  const closeBox = (await close.boundingBox())!;
+  const searchForm = (await dialog.getByRole("search").boundingBox())!;
+  expect(closeBox.x).toBeGreaterThan(searchForm.x + searchForm.width);
+  expect(closeBox.x + closeBox.width).toBe(320 - 16);
+  expect(closeBox.width).toBe(44);
+  expect(closeBox.height).toBe(44);
+  await close.click();
+  await expect(dialog).toBeHidden();
+  await expect(trigger).toBeFocused();
+  await trigger.click();
   await input.fill("gift");
+  await expect(input).toHaveCSS("outline-style", "none");
+  await expect(input.locator("..")).toHaveCSS("outline-width", "2px");
+  await expect(input.locator("..")).toHaveCSS("outline-style", "solid");
   await expect(dialog.getByRole("link", { name: "Gift Box" })).toHaveAttribute("href", "/products/gift-box");
   await dialog.getByRole("button", { name: "Clear search" }).click();
   await expect(input).toBeEmpty();
@@ -80,35 +94,35 @@ test("missing pages offer a way home and show connectivity changes", async ({ pa
   await expect(page.getByText(/You’re offline/)).toBeHidden();
 });
 
-test("the storefront header and checkout heading align at mobile, tablet, and desktop widths", async ({ page }) => {
+test("the storefront header and checkout breadcrumb align at mobile, tablet, and desktop widths", async ({ page }) => {
   for (const width of [360, 768, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     await page.goto("/checkout");
-    const checkout = page.getByRole("heading", { name: "WhatsApp Checkout" });
+    const checkout = page.getByRole("navigation", { name: "Breadcrumb" });
     const header = page.getByRole("banner");
     const wordmark = header.getByRole("link", { name: /^Sridevi Collections, / });
     await expect(checkout).toBeVisible();
     await expect(page.getByRole("contentinfo")).toHaveCount(0);
     await expect(wordmark).toBeVisible();
-    const headingBox = (await checkout.boundingBox())!;
+    const breadcrumbBox = (await checkout.boundingBox())!;
     const wordmarkBox = (await wordmark.boundingBox())!;
     if (width < 768) {
       expect(wordmarkBox.x).toBe(16);
     } else {
       const menu = header.getByRole("navigation", { name: "Storefront navigation" });
-      const search = header.getByRole("button", { name: "Search products" });
+      const language = header.getByRole("button", { name: "Switch language to Telugu" });
       await expect(menu).toBeVisible();
-      await expect(search).toBeVisible();
+      await expect(language).toBeVisible();
       const cart = menu.getByRole("link", { name: /^Cart/ });
       await expect(cart).toHaveAttribute("aria-current", "location");
       await expect(cart).toHaveCSS("color", "rgb(153, 20, 77)");
       const menuBox = (await menu.boundingBox())!;
-      const searchBox = (await search.boundingBox())!;
+      const languageBox = (await language.boundingBox())!;
       expect(menuBox.x * 2 + menuBox.width).toBeCloseTo(width, 0);
       expect(wordmarkBox.x + wordmarkBox.width).toBeLessThan(menuBox.x);
-      expect(menuBox.x + menuBox.width).toBeLessThan(searchBox.x);
+      expect(menuBox.x + menuBox.width).toBeLessThan(languageBox.x);
     }
-    expect(headingBox.x * 2 + headingBox.width).toBeCloseTo(width, 0);
+    expect(breadcrumbBox.x * 2 + breadcrumbBox.width).toBeCloseTo(width, 0);
   }
 });
 
@@ -144,16 +158,18 @@ test("storefront renders without horizontal overflow on mobile 360px (T34)", asy
   const header = page.getByRole("banner");
   await expect(header.getByRole("navigation", { name: "Categories", exact: true, includeHidden: true })).toHaveCount(0);
   const wordmark = header.getByRole("link", { name: /^Sridevi Collections, / });
-  await expect(wordmark.getByText("SRIDEVI", { exact: true })).toBeVisible();
-  await expect(wordmark).toHaveText(/^SRIDEVI\s*COLLECTIONS$/);
-  const logo = wordmark.locator("img");
+  const wordmarkImage = wordmark.locator('img[src="/sridevi-wordmark.svg"]');
+  await expect(wordmarkImage).toBeVisible();
+  await expect.poll(() => wordmarkImage.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0);
+  const logo = wordmark.locator("picture img");
   await expect(logo).toHaveAttribute("src", /main-logo\.[\w-]+\.png/);
   await expect.poll(() => logo.evaluate((image: HTMLImageElement) => image.currentSrc)).toMatch(/main-logo-mobile\.[\w-]+\.png/);
   await expect(logo).toHaveCSS("width", "36px");
   await expect(logo).toHaveCSS("height", "44px");
   await expect(logo).toHaveCSS("object-fit", "contain");
   const logoFrame = await logo.boundingBox();
-  const wordmarkText = await wordmark.locator(".storefront-wordmark").boundingBox();
+  const wordmarkText = await wordmarkImage.boundingBox();
+  expect(wordmarkText!.width / wordmarkText!.height).toBeCloseTo(180 / 55, 2);
   expect(logoFrame!.y + logoFrame!.height / 2).toBeCloseTo(wordmarkText!.y + wordmarkText!.height / 2, 0);
   await expect(page.locator('link[rel="icon"]')).toHaveAttribute("href", "/main-logo.png");
   const footer = page.getByRole("contentinfo");
@@ -177,15 +193,6 @@ test("storefront renders without horizontal overflow on mobile 360px (T34)", asy
   await expect(mapLink.locator("img")).toHaveAttribute("src", "/google-maps.svg");
   await expect(footer.getByText("Main", { exact: true })).toHaveCount(0);
   await expect(footer.getByText("Collections", { exact: true })).toHaveCount(0);
-  const loadedFont = await page.evaluate(async () =>
-    (await document.fonts.load('600 28px "Bodoni Moda"', "SRIDEVI")).some((font) => font.status === "loaded"),
-  );
-  expect(loadedFont).toBe(true);
-  await expect(wordmark.getByText("SRIDEVI", { exact: true })).toHaveCSS("font-weight", "600");
-  await expect(wordmark.getByText("SRIDEVI", { exact: true })).toHaveCSS("font-size", "28px");
-  const subtitle = wordmark.locator(".storefront-wordmark > span").last();
-  await expect(subtitle).toHaveCSS("font-size", "10px");
-  await expect(subtitle).toHaveCSS("letter-spacing", "3px");
   const search = header.locator('button[aria-haspopup="dialog"]');
   const language = header.getByRole("button", { name: "Switch language to Telugu" });
   await expect(search.locator("svg")).toHaveCSS("width", "22px");
@@ -452,41 +459,46 @@ test("mobile cart keeps checkout and quantity controls clear of the bottom bar",
       pricing: { subtotalAfterAutomaticDiscount: 99 * quantity, finalSubtotal: 99 * quantity, couponDiscountTotal: 0 },
       lineDetails: [{
         variantId: "test-variant", productId: "test-product", productName: "Artificial Flower Bouquet", productSlug: "artificial-flower-bouquet",
-        variantName: "Standard", quantity, thumbnailUrl: null, originalUnitPrice: null,
+        variantName: "Default", quantity, availableStock: 2, thumbnailUrl: null, originalUnitPrice: null,
         effectiveUnitPrice: 99, sellingUnitPrice: 99, discountPercent: 0, savingsAmount: 0, lineTotal: 99 * quantity,
       }],
     } } });
   });
   await page.goto("/cart");
   await expect(page.getByRole("link", { name: "Artificial Flower Bouquet" })).toHaveAttribute("href", "/products/artificial-flower-bouquet");
+  await expect(page.getByText("Default", { exact: true })).toHaveCount(0);
   const increment = page.getByRole("button", { name: "Increase quantity of Artificial Flower Bouquet" });
   await expect(increment).toBeVisible();
   expect((await increment.boundingBox())?.width).toBeGreaterThanOrEqual(44);
   await increment.click();
   const action = page.locator('main a[href="/checkout"]');
+  const priceDetails = page.getByRole("region", { name: "Price details" });
   await expect(action).toBeVisible();
-  await expect(action.locator("..")).toContainText("₹198");
-  const navbarRow = page.getByRole("banner").locator(":scope > div").first();
-  const { paddingLeft, paddingRight } = await navbarRow.evaluate((element) => {
-    const style = getComputedStyle(element);
-    return { paddingLeft: style.paddingLeft, paddingRight: style.paddingRight };
-  });
-  await expect(action.locator("..")).toHaveCSS("padding-left", paddingLeft);
-  await expect(action.locator("..")).toHaveCSS("padding-right", paddingRight);
+  await expect(priceDetails).toContainText("₹198");
+  await expect(page.locator('main a[href="/shop"]')).toHaveCount(0);
+  await expect(increment).toBeDisabled();
+  const purchaseBar = action.locator("..");
+  await expect(purchaseBar).toHaveCSS("position", "fixed");
   await expect(page.getByRole("navigation", { name: "Customer mobile navigation" }).getByRole("link", { name: /Cart/ })).toHaveAttribute("aria-current", "page");
   for (const locale of ["en", "te"]) {
     if (locale === "te") await page.getByRole("button", { name: "Switch language to Telugu" }).click();
     for (const width of [320, 375, 390, 430]) {
       await page.setViewportSize({ width, height: 700 });
+      await page.evaluate(() => window.scrollTo(0, 0));
+      const barAtTop = (await purchaseBar.boundingBox())!;
+      await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
       const nav = await page.getByRole("navigation", { name: "Customer mobile navigation" }).boundingBox();
-      const checkout = await action.boundingBox();
-      expect(checkout!.y + checkout!.height).toBeLessThanOrEqual(nav!.y);
+      const bar = (await purchaseBar.boundingBox())!;
+      const details = (await page.locator("section[aria-labelledby='cart-price-details']").boundingBox())!;
+      expect(bar.y).toBeCloseTo(barAtTop.y, 0);
+      expect(bar.y + bar.height).toBeCloseTo(nav!.y, 0);
+      expect(details.y + details.height).toBeLessThan(bar.y);
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
     }
   }
 });
 
-test("checkout actions sit side by side and stay compact on desktop", async ({ page }) => {
+test("checkout pins the WhatsApp action above mobile navigation and keeps it inline on desktop", async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.setItem("slc-cart-v1", JSON.stringify({
       items: [{ variantId: "test-variant", quantity: 1 }],
@@ -497,32 +509,65 @@ test("checkout actions sit side by side and stay compact on desktop", async ({ p
     json: { success: true, data: {
       issues: [], totalSavings: 0,
       pricing: { finalSubtotal: 99 }, delivery: { deliveryCharge: 0 }, grandTotal: 99,
+      lineDetails: [{ variantId: "test-variant", productName: "Test bouquet", variantName: "Default",
+        quantity: 1, effectiveUnitPrice: 99, lineSubtotal: 99, lineTotal: 99 }],
     } },
   }));
   await page.goto("/checkout");
 
   const actions = page.getByRole("group", { name: "Checkout actions" });
-  const back = actions.getByRole("link", { name: "Back to cart" });
-  const send = actions.getByRole("button", { name: "Send Order on WhatsApp" });
-  await expect(back).toHaveAttribute("href", "/cart");
+  const send = actions.getByRole("button", { name: "Order on WhatsApp" });
+  const summary = page.getByRole("region", { name: "Order summary" });
+  const contact = page.getByRole("region", { name: "Contact details" });
+  const breadcrumb = page.getByRole("navigation", { name: "Breadcrumb" });
+  const mobileNav = page.getByRole("navigation", { name: "Customer mobile navigation" });
+  await expect(breadcrumb.getByRole("link", { name: "Cart" })).toHaveAttribute("href", "/cart");
+  await expect(actions.getByRole("link")).toHaveCount(0);
   await expect(send).toBeEnabled();
-
+  await expect(summary.getByText("₹99", { exact: true }).last()).toBeVisible();
+  await expect(summary.getByRole("link", { name: "Edit cart" })).toHaveAttribute("href", "/cart");
+  await expect(summary.getByText("Test bouquet")).toBeVisible();
+  await expect(summary.getByRole("textbox", { name: "Coupon code" })).toHaveCount(0);
   for (const width of [320, 1440]) {
-    await page.setViewportSize({ width, height: 900 });
+    await page.setViewportSize({ width, height: 620 });
+    await page.evaluate(() => window.scrollTo(0, 0));
+    const actionAtTop = (await actions.boundingBox())!;
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
     await actions.scrollIntoViewIfNeeded();
-    const backBox = (await back.boundingBox())!;
     const sendBox = (await send.boundingBox())!;
-    expect(backBox.y).toBeCloseTo(sendBox.y, 0);
-    expect(backBox.x + backBox.width).toBeLessThan(sendBox.x);
-    expect(sendBox.height).toBeGreaterThanOrEqual(44);
+    const summaryBox = (await summary.boundingBox())!;
+    expect(sendBox.height).toBeGreaterThanOrEqual(48);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
 
     if (width === 320) {
-      const nav = (await page.getByRole("navigation", { name: "Customer mobile navigation" }).boundingBox())!;
-      expect(sendBox.y + sendBox.height).toBeLessThanOrEqual(nav.y);
+      await expect(actions).toHaveCSS("position", "fixed");
+      const bar = (await actions.boundingBox())!;
+      const notice = (await page.getByText(/The store will confirm your order through WhatsApp/).boundingBox())!;
+      await expect(mobileNav.getByRole("link")).toHaveCount(4);
+      await expect(mobileNav.locator('a[href="/cart"]')).toHaveAttribute("aria-current", "page");
+      const nav = (await mobileNav.boundingBox())!;
+      expect(bar.y).toBeCloseTo(actionAtTop.y, 0);
+      expect(bar.y + bar.height).toBeCloseTo(nav.y, 0);
+      expect(notice.y + notice.height).toBeLessThan(bar.y);
     } else {
-      expect(sendBox.width).toBeLessThan(((await actions.boundingBox())!).width / 2);
+      await expect(actions).toHaveCSS("position", "static");
+      expect(summaryBox.y + summaryBox.height).toBeLessThan(sendBox.y);
+      const contactBox = (await contact.boundingBox())!;
+      expect(contactBox.x + contactBox.width).toBeLessThan(summaryBox.x);
     }
   }
+
+  const phone = page.getByRole("textbox", { name: /Mobile number/ });
+  await send.click();
+  await expect(phone).toBeFocused();
+  await expect(page.getByText("Enter a 10-digit mobile number.")).toBeVisible();
+  await phone.fill("9876543210");
+  await page.getByRole("textbox", { name: "Name (optional)" }).fill("Test shopper");
+  await breadcrumb.getByRole("link", { name: "Cart" }).click();
+  await expect(page).toHaveURL(/\/cart$/, { timeout: 35_000 });
+  await page.goto("/checkout");
+  await expect(phone).toHaveValue("9876543210");
+  await expect(page.getByRole("textbox", { name: "Name (optional)" })).toHaveValue("Test shopper");
 });
 
 test("guest access to /admin redirects to /admin/login (T01)", async ({

@@ -1,8 +1,10 @@
 import { Suspense } from "react";
 import { StorefrontShell } from "@/components/layouts/storefront-shell";
+import { Breadcrumb } from "@/components/shared/breadcrumb";
+import { LocalizedCategoryName, LocalizedText } from "@/components/shared/localized-text";
 import { CatalogueBrowser } from "@/features/storefront/components/catalogue-browser";
 import { ShopSkeleton } from "@/features/storefront/components/shop-skeleton";
-import { MobileCategoryTiles } from "@/features/storefront/components/mobile-shopping";
+import { CategoryTiles } from "@/features/storefront/components/mobile-shopping";
 import { catalogueQuerySchema, type CatalogueQuery } from "@/features/storefront/schemas";
 import {
   getPublicStoreInfo,
@@ -29,7 +31,12 @@ export default async function ShopPage({
 
   const categories = listPublicCategories();
   const catalogue = listPublicCatalogue(query, categories);
-  const store = await getPublicStoreInfo();
+  const [store, categoryRows] = await Promise.all([getPublicStoreInfo(), categories]);
+  const category = categoryRows.find(({ slug }) => slug === query.category?.toLowerCase());
+  const shopLabel = <LocalizedText section="shopping" field="shop" />;
+  const currentLabel = browsingCategories
+    ? <LocalizedText section="nav" field="categories" />
+    : category ? <LocalizedCategoryName slug={category.slug} name={category.name} /> : shopLabel;
 
   return (
     <StorefrontShell
@@ -39,8 +46,12 @@ export default async function ShopPage({
       browsingCategories={browsingCategories}
       mobileShopSearch={browsingCategories ? undefined : query.search ?? ""}
     >
+      <h1 className="sr-only">{currentLabel}</h1>
+      <Breadcrumb items={browsingCategories || category
+        ? [{ label: shopLabel, href: "/shop" }, { label: currentLabel }]
+        : [{ label: currentLabel }]} />
       <Suspense fallback={<ShopSkeleton />}>
-        <ShopResults catalogue={catalogue} categories={categories} browsingCategories={browsingCategories} />
+        <ShopResults catalogue={catalogue} categories={categoryRows} browsingCategories={browsingCategories} />
       </Suspense>
     </StorefrontShell>
   );
@@ -48,19 +59,23 @@ export default async function ShopPage({
 
 async function ShopResults({ catalogue, categories, browsingCategories }: {
   catalogue: ReturnType<typeof listPublicCatalogue>;
-  categories: ReturnType<typeof listPublicCategories>;
+  categories: Awaited<ReturnType<typeof listPublicCategories>>;
   browsingCategories: boolean;
 }) {
-  const [result, categoryRows] = await Promise.all([catalogue, categories]);
+  const result = await catalogue;
   return (
     <>
-      {browsingCategories && <MobileCategoryTiles categories={categoryRows} images={Object.fromEntries(
-        result.items.flatMap((item) => item.primaryImageUrl ? [[item.categorySlug, item.primaryImageUrl]] : []),
-      )} />}
+      {browsingCategories && (
+        <div className="md:hidden">
+          <CategoryTiles hideHeading categories={categories} images={Object.fromEntries(
+            result.items.flatMap((item) => item.primaryImageUrl ? [[item.categorySlug, item.primaryImageUrl]] : []),
+          )} />
+        </div>
+      )}
       <div className={browsingCategories ? "hidden md:block" : undefined}>
         <CatalogueBrowser
           items={result.items}
-          categories={categoryRows}
+          categories={categories}
           total={result.total}
           page={result.page}
           totalPages={result.totalPages}

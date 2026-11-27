@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import type { DiscountRow } from "@/features/discounts/service";
 import type { CouponRow, CouponTarget } from "@/features/coupons/service";
 import { CouponManager } from "@/features/coupons/coupon-manager";
+import { WebsiteShareSettingsForm, type WebsiteShareSettings } from "@/features/coupons/website-share-settings";
 import { AnnouncementManager } from "@/features/announcements/announcement-manager";
 import type { Announcement } from "@/features/announcements/service";
 
@@ -15,11 +16,12 @@ interface OffersManagerProps {
   initialTargets: CouponTarget[];
   products: { id: string; name: string }[];
   categories: { id: string; name: string }[];
+  websiteShare: WebsiteShareSettings;
 }
 
 export function OffersManager({
   initialDiscounts,
-  initialCoupons, initialAnnouncements, initialTargets, products, categories,
+  initialCoupons, initialAnnouncements, initialTargets, products, categories, websiteShare,
 }: OffersManagerProps) {
   const [tab, setTab] = useState<"discounts" | "coupons" | "announcements">("discounts");
   const [discounts, setDiscounts] = useState<DiscountRow[]>(initialDiscounts);
@@ -196,7 +198,10 @@ export function OffersManager({
           </div>
         </div>
       ) : null}
-      <div hidden={tab !== "coupons"}><CouponManager coupons={coupons} setCoupons={setCoupons} initialTargets={initialTargets} products={products} categories={categories} /></div>
+      <div hidden={tab !== "coupons"} className="space-y-4">
+        <WebsiteShareSettingsForm coupons={coupons} initial={websiteShare} />
+        <CouponManager coupons={coupons} setCoupons={setCoupons} initialTargets={initialTargets} products={products} categories={categories} />
+      </div>
       <div hidden={tab !== "announcements"}><AnnouncementManager initial={initialAnnouncements} coupons={coupons} /></div>
     </div>
   );

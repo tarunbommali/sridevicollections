@@ -15,8 +15,6 @@ interface CatalogueBrowserProps {
   page: number;
   totalPages: number;
   basePath?: "/" | "/shop";
-  title?: string;
-  subtitle?: string;
 }
 
 export function CatalogueBrowser({
@@ -26,8 +24,6 @@ export function CatalogueBrowser({
   page,
   totalPages,
   basePath = "/shop",
-  title,
-  subtitle,
 }: CatalogueBrowserProps) {
   const locale = useLocale();
   const { shopping, catalogue } = getDictionary(locale);
@@ -91,24 +87,6 @@ export function CatalogueBrowser({
 
   return (
     <section id="catalogue" className="space-y-3 lg:space-y-6">
-      {title || subtitle ? (
-        <div className="shop-layout">
-          <div className="hidden lg:block" />
-          <div className="space-y-2">
-            {title ? (
-              <h1 className="type-h1 font-medium tracking-tight text-foreground">
-                {title}
-              </h1>
-            ) : null}
-            {subtitle ? (
-              <p className="type-body-l text-muted-foreground">
-                {subtitle}
-              </p>
-            ) : null}
-          </div>
-        </div>
-      ) : null}
-
       <div className="shop-layout">
         <div className="grid grid-cols-2 items-start gap-2 lg:hidden">
           <select

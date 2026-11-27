@@ -156,6 +156,18 @@ textarea::placeholder {
   }
 }
 
+@utility mobile-purchase-action {
+  @variant max-md {
+    position: fixed;
+    inset-inline: 0;
+    bottom: var(--mobile-nav-height);
+    z-index: 10;
+    border-top: 1px solid var(--border);
+    background: var(--card);
+    padding: 0.5rem 1rem;
+  }
+}
+
 @utility shop-layout {
   display: grid;
   gap: 12px;
@@ -282,12 +294,6 @@ textarea::placeholder {
   font-size: clamp(1.625rem, 1.4rem + 1vw, 2.25rem);
   font-weight: 600;
   line-height: 1.2;
-}
-
-.type-h2 {
-  font-size: clamp(1.25rem, 1.1rem + 0.65vw, 1.75rem);
-  font-weight: 600;
-  line-height: 1.3;
 }
 
 .type-h3 {

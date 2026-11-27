@@ -42,4 +42,6 @@ For illustration, a ₹500 item with a 20% automatic discount costs ₹400. A fu
 
 Displayed savings use the current effective price and the higher of the regular selling price and valid MRP. Recommendations are for browsing. They exclude the current product and favor the same category before considering featured or other in-stock products. A promotional announcement can show a coupon code only while that coupon is active and public.
 
+Website sharing includes the selected coupon and campaign copy only while the coupon is active, public, and within its validity window. The share message states any minimum, discount cap, and selected-product restriction. After manual WhatsApp confirmation, the alternate message says the shopper sent an order request and contains no order or customer details.
+
 Store-policy drafts remain subject to owner review. See [Product requirements](PRD.md) and [Release verification](TEST_CASES.md).

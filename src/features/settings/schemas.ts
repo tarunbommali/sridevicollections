@@ -16,6 +16,11 @@ export const updateStoreSettingsSchema = z.object({
   defaultLanguage: z.enum(["en", "te"]).optional(),
   defaultLowStockThreshold: z.coerce.number().int().min(0).max(999).optional(),
   googleSheetsImportUrl: z.string().trim().max(500).nullable().optional(),
+  websiteShare: z.object({
+    couponId: z.uuid().nullable(),
+    messageEn: z.string().trim().max(240),
+    messageTe: z.string().trim().max(240),
+  }).optional(),
 });
 
 export const setPaymentQrSchema = z.object({

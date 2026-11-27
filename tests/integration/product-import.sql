@@ -26,7 +26,7 @@ do $$
 declare
   v_rows jsonb := '[
     {"rowNumber":2,"sku":"IMPORT-TEST","variant_sku":"IMPORT-TEST-A","name":"Test Product","slug":"import-test-product","category":"import test category","brand":"Sample","stock_quantity":0,"status":"published","image_filename":"sample.jpg"},
-    {"rowNumber":3,"sku":"IMPORT-TEST","variant_sku":"IMPORT-TEST-B","variant_name":"Pack","original_price":125,"units_per_pack":2}
+    {"rowNumber":3,"sku":"IMPORT-TEST","variant_sku":"IMPORT-TEST-B","variant_name":"Pack","original_price":150,"selling_price":125,"units_per_pack":2}
   ]';
   v_operation uuid := gen_random_uuid();
   v_result jsonb;
@@ -53,7 +53,8 @@ begin
     or (select count(*) from public.product_variants where product_id = v_product) <> 2
     or not exists (select 1 from public.product_variants where sku = 'IMPORT-TEST-A'
       and selling_price is null and stock_quantity = 0 and import_image_filename = 'sample.jpg')
-    or not exists (select 1 from public.product_variants where sku = 'IMPORT-TEST-B' and stock_quantity is null and selling_price = 125 and units_per_pack = 2)
+    or not exists (select 1 from public.product_variants where sku = 'IMPORT-TEST-B'
+      and stock_quantity is null and original_price = 150 and selling_price = 125 and units_per_pack = 2)
     or not exists (select 1 from public.stock_movements where operation_id = v_operation
       and previous_quantity is null and quantity_change = 0 and new_quantity = 0 and reason = 'initial_stock') then
     raise exception 'Draft, variants, null prices/stock and stock history were not saved correctly';

@@ -11,6 +11,7 @@ import { CartProvider } from "@/features/cart/cart-context";
 import { ProductCard } from "@/features/storefront/components/product-card";
 import { ProductDetailView } from "@/features/storefront/components/product-detail-view";
 import { ProductRecommendations } from "@/features/storefront/components/product-recommendations";
+import { CategoryTiles } from "@/features/storefront/components/mobile-shopping";
 import { PriceDisplay } from "@/components/shared/price-display";
 import { GET as getSearchSuggestions } from "@/app/api/v1/search-suggestions/route";
 
@@ -24,6 +25,19 @@ vi.mock("next/server", async (importOriginal) => ({
   ...await importOriginal<typeof import("next/server")>(),
   connection: vi.fn(),
 }));
+
+it("keeps a category link usable when its thumbnail fails to load", () => {
+  const category = { id: "jewellery-1", slug: "jewellery", name: "Jewellery" };
+  const { rerender } = render(<CategoryTiles categories={[category]} images={{ jewellery: "/first.jpg" }} />);
+  const tile = screen.getByRole("link", { name: "Jewellery" });
+  fireEvent.error(tile.querySelector("img")!);
+  expect(tile.querySelector("img")).toBeNull();
+  expect(tile.querySelector("svg")).toBeInTheDocument();
+  expect(tile).toHaveAttribute("href", "/shop?category=jewellery");
+
+  rerender(<CategoryTiles categories={[{ ...category, image_url: "/new.jpg" }]} />);
+  expect(tile.querySelector("img")).toHaveProperty("src", new URL("/new.jpg", window.location.href).href);
+});
 
 it("shows the same default variant price and expiry on the catalogue and detail page", async () => {
   const product = { id: "product", slug: "test-product", name: "Test Product", sku: "SKU-1",

@@ -60,7 +60,7 @@ it("shows a variant thumbnail and server-calculated prices, offer, and savings w
   const window = { starts_at: "2000-01-01T00:00:00Z", ends_at: "2100-01-01T00:00:00Z", is_active: true };
   const fixtures = {
     product_variants: [{ id: "variant", product_id: "product", sku: "SKU-1", name: "Standard",
-      original_price: 150, selling_price: 100, stock_quantity: 10, is_active: true }],
+      original_price: 150, selling_price: 100, stock_quantity: 5, is_active: true }],
     products: [{ id: "product", name: "Flower Bouquet", slug: "flower-bouquet", category_id: "category", type: "standard" }],
     product_images: [
       { product_id: "product", variant_id: null, secure_url: productImage },
@@ -86,7 +86,7 @@ it("shows a variant thumbnail and server-calculated prices, offer, and savings w
   expect(data.lineDetails[0]).toMatchObject({
     productSlug: "flower-bouquet",
     thumbnailUrl: image, originalUnitPrice: 150, sellingUnitPrice: 100, effectiveUnitPrice: 90,
-    discountPercent: 40, savingsAmount: 120, lineTotal: 170,
+    discountPercent: 40, savingsAmount: 120, availableStock: 5, lineSubtotal: 180, lineTotal: 170,
   });
   expect(data.totalSavings).toBe(130);
   expect(data.grandTotal).toBe(170);
@@ -109,17 +109,16 @@ it("shows a variant thumbnail and server-calculated prices, offer, and savings w
     couponCode: "SAVE10",
   }));
   const { container } = render(<CartProvider><CartView /></CartProvider>);
-  expect(await screen.findByText("Selling price ₹100 each")).toBeVisible();
+  expect(await screen.findByText("₹90", { exact: true })).toBeVisible();
   const productLink = screen.getByRole("link", { name: "Flower Bouquet" });
   expect(productLink).toHaveAttribute("href", "/products/flower-bouquet");
   expect(productLink).toContainElement(container.querySelector("img"));
   expect(productLink).not.toContainElement(screen.getByRole("button", { name: "Increase quantity of Flower Bouquet" }));
   expect(screen.getByText("₹150").tagName).toBe("S");
-  expect(screen.getByText("Offer price ₹90 each")).toBeVisible();
-  expect(screen.getByText("Save ₹120 · 40% off")).toBeVisible();
-  expect(screen.getByText("Weekend offer")).toBeVisible();
+  expect(screen.getByText("40% off")).toBeVisible();
+  expect(screen.getByText("Item total").parentElement).toHaveTextContent("₹180");
   expect(screen.getByText("Total savings").parentElement).toHaveTextContent("₹130");
-  expect(screen.getByText("Estimated Subtotal").parentElement).toHaveTextContent("₹170");
+  expect(screen.getByText("Subtotal", { exact: true }).parentElement).toHaveTextContent("₹170");
   expect(container.querySelector("img")).toHaveAttribute("src", image);
 
   const increase = screen.getByRole("button", { name: "Increase quantity of Flower Bouquet" });
@@ -129,7 +128,7 @@ it("shows a variant thumbnail and server-calculated prices, offer, and savings w
   fireEvent.click(increase);
   expect(increase.previousElementSibling).toHaveTextContent("5");
   expect(screen.getByRole("link", { name: "Flower Bouquet" })).toBe(productLink);
-  expect(screen.getByText("Estimated Subtotal").parentElement).toHaveTextContent("₹170");
+  expect(screen.getByText("Subtotal", { exact: true }).parentElement).toHaveTextContent("₹170");
   expect(screen.getByRole("status")).toHaveTextContent("Updating totals");
   expect(screen.queryByText("Loading cart")).not.toBeInTheDocument();
   await waitFor(() => expect(fetch).toHaveBeenCalledTimes(3));
@@ -140,10 +139,14 @@ it("shows a variant thumbnail and server-calculated prices, offer, and savings w
   expect(screen.getByRole("status")).toHaveTextContent("Updating totals");
   await act(async () => secondUpdate.resolve(new Response(null, { status: 500 })));
   expect(screen.getByRole("status")).toHaveTextContent("Last checked subtotal");
-  expect(screen.getByText("Estimated Subtotal").parentElement).toHaveTextContent("₹170");
+  expect(screen.getByText("Subtotal", { exact: true }).parentElement).toHaveTextContent("₹170");
 
   fireEvent.click(screen.getByRole("button", { name: "Try again" }));
-  await waitFor(() => expect(screen.getByText("Estimated Subtotal").parentElement).toHaveTextContent("₹440"));
+  await waitFor(() => expect(screen.getByText("Subtotal", { exact: true }).parentElement).toHaveTextContent("₹440"));
   expect(increase.previousElementSibling).toHaveTextContent("5");
+  expect(increase).toBeDisabled();
   expect(productLink).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Remove Flower Bouquet" }));
+  expect(screen.getByText("Your cart is empty")).toBeVisible();
+  expect(screen.getByRole("link", { name: "Browse catalogue" })).toHaveAttribute("href", "/shop");
 });

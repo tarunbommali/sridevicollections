@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Search, X } from "lucide-react";
+import { Search, X } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { getDictionary, useLocale } from "./language-switcher";
 
@@ -75,7 +75,7 @@ export function MobileSearch({ initialQuery }: { initialQuery?: string }) {
           input.current?.blur();
         }
       }}>
-      <div className="flex items-center rounded-[10px] border border-border bg-background focus-within:border-primary focus-within:ring-1 focus-within:ring-primary">
+      <div className="flex items-center rounded-[10px] border border-border bg-background focus-within:outline-2 focus-within:-outline-offset-2 focus-within:outline-primary">
         <button type="submit" aria-label={shopping.search}
           className="grid size-11 shrink-0 place-items-center rounded-l-[10px] text-primary focus-visible:outline-2 focus-visible:outline-primary">
           <Search aria-hidden="true" className="size-[22px]" />
@@ -83,7 +83,7 @@ export function MobileSearch({ initialQuery }: { initialQuery?: string }) {
         <input ref={input} type="search" aria-label={shopping.search} placeholder={`${shopping.search}...`}
           value={query} maxLength={120} enterKeyHint="search" autoComplete="off"
           onChange={(event) => { setQuery(event.target.value); setActive(true); }}
-          className="h-11 min-w-0 flex-1 bg-transparent pr-3 text-base outline-none [&::-webkit-search-cancel-button]:appearance-none" />
+          className="h-11 min-w-0 flex-1 bg-transparent pr-3 text-base outline-none focus-visible:outline-none! [&::-webkit-search-cancel-button]:appearance-none" />
         {query && <button type="button" aria-label={clearLabel}
           onClick={() => { setQuery(""); input.current?.focus(); }}
           className="grid size-11 shrink-0 place-items-center rounded-r-[10px] text-muted-foreground focus-visible:outline-2 focus-visible:outline-primary">
@@ -113,11 +113,11 @@ export function MobileSearch({ initialQuery }: { initialQuery?: string }) {
     <dialog ref={dialog} aria-label={shopping.search} onClose={() => setActive(false)}
       className="fixed inset-x-0 top-0 m-0 max-h-dvh w-full max-w-none border-b border-border bg-card px-4 py-3 text-foreground backdrop:bg-overlay/35 md:hidden">
       <div className="flex items-start gap-2">
+        {search}
         <button type="button" aria-label={closeLabel} onClick={close}
           className="grid size-11 shrink-0 place-items-center rounded-md text-primary focus-visible:outline-2 focus-visible:outline-primary">
-          <ArrowLeft aria-hidden="true" className="size-5" />
+          <X aria-hidden="true" className="size-5" />
         </button>
-        {search}
       </div>
     </dialog>
   </>;

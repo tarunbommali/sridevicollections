@@ -17,14 +17,7 @@ export function LocalizedText<S extends SectionKey>({
   return <>{typeof value === "string" ? value : ""}</>;
 }
 
-export function LocalizedCategoryName({
-  slug,
-  fallback,
-}: {
-  slug: string;
-  fallback: string;
-}) {
+export function LocalizedCategoryName({ slug, name }: { slug: string; name: string }) {
   const { shopping } = getDictionary(useLocale());
-  const translated = shopping.categoryNames[slug as keyof typeof shopping.categoryNames];
-  return <>{translated ?? fallback}</>;
+  return <>{shopping.categoryNames[slug as keyof typeof shopping.categoryNames] ?? name}</>;
 }

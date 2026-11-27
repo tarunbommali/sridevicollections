@@ -7,6 +7,10 @@ import {
   type CampaignFormState,
 } from "@/features/branding/constants";
 import { buildProductImagePrompt } from "@/features/branding/product-image-constants";
+import {
+  buildCategoryThumbnailPrompt,
+  normalizeHexColor,
+} from "@/features/branding/category-thumbnail-constants";
 import { generateQrMatrix, qrMatrixToSvg } from "@/features/branding/qr";
 import { BrandingStudio } from "@/features/branding/components/branding-studio";
 
@@ -183,5 +187,57 @@ describe("Branding & Marketing workspace", () => {
     expect(screen.getByText("0/4")).toBeTruthy();
     expect(screen.getByText("Add photo — Browse or drop")).toBeTruthy();
     expect(screen.getByLabelText("Product category")).toBeTruthy();
+  });
+
+  it("generates category thumbnail prompts with hex color or auto pastel and renders Category Thumbnails tab", () => {
+    expect(normalizeHexColor("#abc")).toBe("#AABBCC");
+    expect(normalizeHexColor("f8e8ee")).toBe("#F8E8EE");
+    expect(normalizeHexColor("invalid")).toBeNull();
+
+    const customHexPrompt = buildCategoryThumbnailPrompt({
+      categoryName: "Jewellery",
+      backgroundHex: "f8e8ee",
+    });
+    expect(customHexPrompt).toContain("Category: Jewellery");
+    expect(customHexPrompt).toContain("#F8E8EE (single solid plain pastel background)");
+    expect(customHexPrompt).toContain("1024 × 1024 pixels");
+    expect(customHexPrompt).toContain("mobile, tablet and desktop screens");
+
+    const autoPrompt = buildCategoryThumbnailPrompt({
+      categoryName: "Home Decor",
+      backgroundHex: "",
+    });
+    expect(autoPrompt).toContain("Category: Home Decor");
+    expect(autoPrompt).toContain(
+      'Auto-select a suitable plain pastel background based on the "Home Decor" category',
+    );
+
+    render(
+      <BrandingStudio
+        categories={[
+          { id: "cat-1", name: "Jewellery" },
+          { id: "cat-2", name: "Home Decor" },
+        ]}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("tab", { name: "Category Thumbnails" }));
+    expect(screen.getByText("Category Thumbnail Studio")).toBeTruthy();
+
+    const categorySelect = screen.getByLabelText("Category") as HTMLSelectElement;
+    fireEvent.change(categorySelect, { target: { value: "cat-2" } });
+
+    const hexInput = screen.getByLabelText(
+      "Background color hex code",
+    ) as HTMLInputElement;
+    fireEvent.change(hexInput, { target: { value: "#E9F5EE" } });
+
+    fireEvent.click(screen.getByRole("button", { name: "Copy AI prompt" }));
+    expect(navigator.clipboard.writeText).toHaveBeenCalledWith(
+      expect.stringContaining("Category: Home Decor"),
+    );
+    expect(navigator.clipboard.writeText).toHaveBeenCalledWith(
+      expect.stringContaining("#E9F5EE"),
+    );
   });
 });

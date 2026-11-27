@@ -3,14 +3,15 @@
 import { CatalogueImage } from "./catalogue-image";
 
 import { useState, type ReactNode } from "react";
-import Link from "next/link";
 import { ChevronDown, Minus, Plus, Share2, ShoppingBag } from "lucide-react";
+import { Breadcrumb } from "@/components/shared/breadcrumb";
 import { Button } from "@/components/ui/button";
 import { getDictionary, useLocale } from "@/components/shared/language-switcher";
 import { MAX_CART_LINES, useCart } from "@/features/cart/cart-context";
 import { getDisplayDiscount } from "@/features/pricing/engine";
 import { PriceDisplay } from "@/components/shared/price-display";
 import type { PublicProductDetail } from "@/features/storefront/service";
+import { categoryHref } from "@/features/storefront/paths";
 
 interface ProductDetailViewProps {
   product: PublicProductDetail;
@@ -93,23 +94,15 @@ export function ProductDetailView({
 
   return (
     <div className="space-y-16 lg:space-y-12">
-      <div className="space-y-6 lg:space-y-5">
-        <nav
-          aria-label="Breadcrumb"
-          className="type-label text-muted-foreground max-lg:wrap-anywhere"
-        >
-          <Link href="/shop" className="hover:text-primary">
-            {shopping.shop}
-          </Link>{" "}
-          /{" "}
-          <Link
-            href={`/shop?category=${product.categorySlug}`}
-            className="hover:text-primary"
-          >
-            {shopping.categoryNames[product.categorySlug as keyof typeof shopping.categoryNames] ?? product.categoryName}
-          </Link>{" "}
-          / <span className="text-foreground">{product.name}</span>
-        </nav>
+      <div>
+        <Breadcrumb items={[
+          { label: shopping.shop, href: "/shop" },
+          {
+            label: shopping.categoryNames[product.categorySlug as keyof typeof shopping.categoryNames] ?? product.categoryName,
+            href: categoryHref(product.categorySlug),
+          },
+          { label: product.name },
+        ]} />
 
         <div className="product-detail-layout">
           <div className="relative min-w-0">

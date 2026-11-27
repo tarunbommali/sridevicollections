@@ -7,6 +7,7 @@ import mobileLogo from "../../../public/main-logo-mobile.png";
 import { FooterStoreMap } from "./footer-store-map";
 import { StorefrontDesktopNav } from "./storefront-desktop-nav";
 import { MobileShoppingNav } from "@/features/storefront/components/mobile-shopping";
+import { WebsiteShareButton } from "@/features/storefront/components/website-share-button";
 import { LanguageSwitcher } from "@/components/shared/language-switcher";
 import { LocalizedText } from "@/components/shared/localized-text";
 import { SearchModal } from "@/components/shared/search-modal";
@@ -21,6 +22,7 @@ interface StorefrontShellProps {
   openingHours?: string | null;
   whatsappNumber?: string | null;
   showFooter?: boolean;
+  showSearch?: boolean;
   browsingCategories?: boolean;
   mobileShopSearch?: string;
   children: React.ReactNode;
@@ -28,27 +30,13 @@ interface StorefrontShellProps {
 
 const { props: mobileLogoProps } = getImageProps({ src: mobileLogo, alt: "", sizes: "36px" });
 
-function StorefrontWordmark() {
-  return (
-    <span className="storefront-wordmark inline-flex flex-col text-primary">
-      <span className="text-[28px] font-semibold leading-none [font-variation-settings:'opsz'_12] md:text-3xl">
-        {brand.shortName.toUpperCase()}
-      </span>
-      <span className="mt-1 text-[10px] font-semibold leading-none [font-variation-settings:'opsz'_8] max-md:whitespace-nowrap max-md:tracking-[3px] md:flex md:justify-between md:text-xs">
-        {Array.from("COLLECTIONS", (letter, index) => (
-          <span key={index}>{letter}</span>
-        ))}
-      </span>
-    </span>
-  );
-}
-
 export function StorefrontShell({
   location = storefront.location.shortAddress,
   contactNumber,
   openingHours,
   whatsappNumber,
   showFooter = true,
+  showSearch = true,
   browsingCategories = false,
   mobileShopSearch,
   children,
@@ -67,27 +55,28 @@ export function StorefrontShell({
   return (
     <div className={`storefront min-h-screen bg-background [--mobile-nav-height:calc(64px+env(safe-area-inset-bottom))] ${showFooter ? "" : "pb-[var(--mobile-nav-height)] md:pb-0"}`}>
       <header className="sticky top-0 z-20 border-b border-border bg-card backdrop-blur">
-        <div className="storefront-container grid h-16 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 md:h-20 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] md:gap-4">
-          <Link href="/" aria-label={brand.name + ", " + location} className="col-start-1 row-start-1 inline-flex min-h-11 w-max items-center gap-2 md:gap-3">
-            <picture className="shrink-0">
+        <div className="storefront-container grid h-16 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 max-[409px]:px-3 md:h-20 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] md:gap-4">
+          <Link href="/" aria-label={brand.name + ", " + location} className="col-start-1 row-start-1 inline-flex min-h-11 w-max max-w-full items-center gap-2 md:gap-3">
+            <picture className="shrink-0 max-[409px]:hidden">
               <source media="(width < 48rem)" srcSet={mobileLogoProps.srcSet} sizes={mobileLogoProps.sizes} />
               <Image src={mainLogo} alt="" sizes="56px" className="h-11 w-9 object-contain md:size-14" />
             </picture>
-            <StorefrontWordmark />
+            <Image src="/sridevi-wordmark.svg" alt="" width={180} height={55} className="h-auto w-[155px] shrink-0" unoptimized />
           </Link>
 
           <StorefrontDesktopNav />
 
-          <div className="col-start-2 row-start-1 flex items-center gap-2 justify-self-end md:col-start-3">
-            {mobileShopSearch === undefined && <MobileSearch />}
-            <SearchModal />
+          <div className="col-start-2 row-start-1 flex items-center gap-2 justify-self-end max-[409px]:gap-0 md:col-start-3">
+            {showSearch && mobileShopSearch === undefined && <MobileSearch />}
+            {showSearch && <SearchModal />}
+            <WebsiteShareButton />
             <LanguageSwitcher />
           </div>
         </div>
-        {mobileShopSearch !== undefined && <MobileSearch key={mobileShopSearch} initialQuery={mobileShopSearch} />}
+        {showSearch && mobileShopSearch !== undefined && <MobileSearch key={mobileShopSearch} initialQuery={mobileShopSearch} />}
       </header>
 
-      <main className="storefront-container py-4 md:py-8">
+      <main className="storefront-container py-4 has-[nav[aria-label='Breadcrumb']]:pt-0 md:py-8 md:has-[nav[aria-label='Breadcrumb']]:pt-3">
         {children}
       </main>
 

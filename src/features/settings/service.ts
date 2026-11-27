@@ -7,6 +7,7 @@ import {
 } from "@/lib/cloudinary/server";
 import { validateVerifiedImageAsset } from "@/features/images/service";
 import { fetchGoogleSheetCsv } from "@/features/imports/google-sheets";
+import { isActivePublicCoupon } from "@/features/coupons/availability";
 import type { Database } from "@/types/database.types";
 import type { z } from "zod";
 import type {
@@ -59,6 +60,20 @@ export async function updateAdminStoreSettings(
     patch.default_language = input.defaultLanguage;
   if (input.defaultLowStockThreshold !== undefined)
     patch.default_low_stock_threshold = input.defaultLowStockThreshold;
+  if (input.websiteShare) {
+    const { couponId, messageEn, messageTe } = input.websiteShare;
+    if (couponId) {
+      const { data: coupon, error } = await supabase.from("coupons")
+        .select("is_active, is_public, starts_at, ends_at").eq("id", couponId).maybeSingle();
+      if (error) throw new AppError("DB_ERROR", "Failed to check the selected coupon.", 500);
+      if (!coupon || !isActivePublicCoupon(coupon)) {
+        throw new AppError("VALIDATION_ERROR", "Choose an active public coupon.", 400);
+      }
+    }
+    patch.website_share_coupon_id = couponId;
+    patch.website_share_message_en = couponId && messageEn ? messageEn : null;
+    patch.website_share_message_te = couponId && messageTe ? messageTe : null;
+  }
   if (input.googleSheetsImportUrl !== undefined) {
     if (!input.googleSheetsImportUrl) {
       patch.google_sheets_import_url = null;
@@ -77,6 +92,12 @@ export async function updateAdminStoreSettings(
     .single();
 
   if (error || !data) {
+    if (input.websiteShare && error?.code === "23503") {
+      throw new AppError("VALIDATION_ERROR", "The selected coupon is no longer available.", 400);
+    }
+    if (input.websiteShare && (error?.code === "PGRST204" || error?.code === "42703")) {
+      throw new AppError("MIGRATION_REQUIRED", "Apply the storefront sharing migration first.", 503);
+    }
     if (error?.code === "PGRST204" || error?.code === "42703") {
       throw new AppError(
         "MIGRATION_REQUIRED",

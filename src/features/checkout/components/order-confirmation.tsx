@@ -7,6 +7,9 @@ import { InlineError } from "@/components/feedback/inline-error";
 import { useCart } from "@/features/cart/cart-context";
 import { ORDERS_KEY, ORDER_DRAFT_KEY, getOrderPriceBreakdown, readLocalOrders, type LocalOrder } from "@/features/checkout/local-orders";
 import type { ValidatedCartResponse } from "@/features/checkout/service";
+import { CHECKOUT_CONTACT_KEY } from "@/features/checkout/contact-draft";
+import { getDictionary, useLocale } from "@/components/shared/language-switcher";
+import { WebsiteShareButton } from "@/features/storefront/components/website-share-button";
 
 type Draft = { id: string; url: string; message: string };
 type PreparedCheckout = Pick<ValidatedCartResponse, "lineDetails" | "pricing" | "delivery" | "totalSavings" | "grandTotal"> & {
@@ -34,6 +37,7 @@ function whatsappLink(value: string) {
 
 export function OrderConfirmationProvider({ children }: { children: ReactNode }) {
   const { dispatch, hydrated } = useCart();
+  const { websiteShare } = getDictionary(useLocale());
   const [order, setOrder] = useState<LocalOrder>();
   const [draft, setDraft] = useState<Draft>();
   const [open, setOpen] = useState(false);
@@ -156,6 +160,7 @@ export function OrderConfirmationProvider({ children }: { children: ReactNode })
     if (resolved.status === "sent") dispatch({ type: "APPLY_SENT_ORDER", order: resolved });
     try {
       sessionStorage.removeItem(ORDER_DRAFT_KEY);
+      if (resolved.status === "sent") sessionStorage.removeItem(CHECKOUT_CONTACT_KEY);
     } catch {
       // The browser may deny storage access.
     }
@@ -208,6 +213,11 @@ export function OrderConfirmationProvider({ children }: { children: ReactNode })
         </div>
       </> : <>
         <p className="text-sm text-muted-foreground">The store will contact you on WhatsApp to confirm your order.</p>
+        {order.status === "sent" && <section className="mt-4 space-y-2 border-t border-border pt-4">
+          <h3 className="font-semibold">{websiteShare.friendsHeading}</h3>
+          <p className="text-sm text-muted-foreground">{websiteShare.friendsDescription}</p>
+          <WebsiteShareButton source="confirmed" />
+        </section>}
         <Button type="button" className="mt-4" onClick={() => setOpen(false)}>Done</Button>
       </>}
     </dialog>}

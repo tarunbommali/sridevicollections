@@ -32,9 +32,15 @@ import {
   type BrandingCategoryOption,
   type BrandingProductOption,
 } from "@/features/branding/components/product-image-studio";
+import { CategoryThumbnailStudio } from "@/features/branding/components/category-thumbnail-studio";
 import { generateQrMatrix, qrMatrixToSvg } from "@/features/branding/qr";
 
-type BrandingTab = "campaigns" | "product-images" | "assets" | "guidelines";
+type BrandingTab =
+  | "campaigns"
+  | "product-images"
+  | "category-thumbnails"
+  | "assets"
+  | "guidelines";
 
 const ACCEPTED_IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
 const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
@@ -253,6 +259,7 @@ export function BrandingStudio({
           [
             { id: "campaigns", label: "Campaigns" },
             { id: "product-images", label: "Product Images" },
+            { id: "category-thumbnails", label: "Category Thumbnails" },
             { id: "assets", label: "Brand Assets" },
             { id: "guidelines", label: "Guidelines" },
           ] as const
@@ -784,7 +791,12 @@ export function BrandingStudio({
         <ProductImageStudio categories={categories} products={products} />
       ) : null}
 
-      {/* Tab 2: Brand Assets */}
+      {/* Tab 3: Category Thumbnails */}
+      {activeTab === "category-thumbnails" ? (
+        <CategoryThumbnailStudio categories={categories} />
+      ) : null}
+
+      {/* Tab 4: Brand Assets */}
       {activeTab === "assets" ? (
         <div className="space-y-4">
           <div className="grid gap-4 md:grid-cols-3">

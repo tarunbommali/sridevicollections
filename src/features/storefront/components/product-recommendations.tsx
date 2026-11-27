@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { getDictionary, useLocale } from "@/components/shared/language-switcher";
+import { categoryHref } from "@/features/storefront/paths";
 import type { RecommendationKind } from "../recommendations";
 import type { PublicProductCardItem } from "../service";
 import { ProductCard } from "./product-card";
@@ -20,7 +21,7 @@ export function ProductRecommendations({ kind, items, categorySlug }: {
     discover: product.discoverProducts,
   }[kind];
   const shopHref = {
-    similar: `/shop?category=${encodeURIComponent(categorySlug)}`,
+    similar: categoryHref(categorySlug),
     featured: "/shop?featured=true",
     discover: "/shop",
   }[kind];

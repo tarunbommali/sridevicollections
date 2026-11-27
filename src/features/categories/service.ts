@@ -6,6 +6,7 @@ import type {
   UpdateCategoryInput,
 } from "@/features/categories/schemas";
 import type { Database } from "@/types/database.types";
+import { uploadCategoryThumbnail } from "./thumbnail-upload";
 
 export type CategoryRow = Database["public"]["Tables"]["categories"]["Row"];
 
@@ -53,6 +54,7 @@ export async function createAdminCategory(
 export async function updateAdminCategory(
   id: string,
   input: UpdateCategoryInput,
+  thumbnail?: File,
 ): Promise<CategoryRow> {
   const supabase = await createClient();
   const patch: Database["public"]["Tables"]["categories"]["Update"] = {};
@@ -62,6 +64,19 @@ export async function updateAdminCategory(
   if (input.description !== undefined) patch.description = input.description;
   if (input.displayOrder !== undefined) patch.display_order = input.displayOrder;
   if (input.isActive !== undefined) patch.is_active = input.isActive;
+  if (input.imageUrl !== undefined) {
+    patch.image_url = input.imageUrl;
+    patch.image_public_id = null;
+  }
+  if (thumbnail) {
+    const { data: category, error } = await supabase
+      .from("categories").select("id").eq("id", id).maybeSingle();
+    if (error) throw new AppError("DB_ERROR", "Failed to check the category.", 500);
+    if (!category) throw new AppError("NOT_FOUND", "Category not found.", 404);
+    const uploaded = await uploadCategoryThumbnail(id, thumbnail);
+    patch.image_url = uploaded.imageUrl;
+    patch.image_public_id = uploaded.publicId;
+  }
 
   const { data, error } = await supabase
     .from("categories")

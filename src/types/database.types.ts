@@ -746,6 +746,9 @@ export interface Database {
           payment_qr_asset_id: string | null;
           google_sheets_import_url: string | null;
           google_sheets_last_fetched_at: string | null;
+          website_share_coupon_id: string | null;
+          website_share_message_en: string | null;
+          website_share_message_te: string | null;
           updated_at: string;
         };
         Insert: {
@@ -764,6 +767,9 @@ export interface Database {
           payment_qr_asset_id?: string | null;
           google_sheets_import_url?: string | null;
           google_sheets_last_fetched_at?: string | null;
+          website_share_coupon_id?: string | null;
+          website_share_message_en?: string | null;
+          website_share_message_te?: string | null;
           updated_at?: string;
         };
         Update: {
@@ -782,12 +788,23 @@ export interface Database {
           payment_qr_asset_id?: string | null;
           google_sheets_import_url?: string | null;
           google_sheets_last_fetched_at?: string | null;
+          website_share_coupon_id?: string | null;
+          website_share_message_en?: string | null;
+          website_share_message_te?: string | null;
           updated_at?: string;
         };
         Relationships: [];
       };
     };
     Views: {
+      public_website_share_offer: {
+        Row: Pick<Database["public"]["Tables"]["coupons"]["Row"],
+          "code" | "type" | "value" | "minimum_cart_value" | "maximum_discount" | "applies_to_all" | "ends_at"> & {
+          message_en: string | null;
+          message_te: string | null;
+        };
+        Relationships: [];
+      };
       public_store_settings: {
         Row: {
           store_name: string;

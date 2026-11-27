@@ -6,7 +6,7 @@ Routes are under `/api/v1`. JSON responses use `{ success: true, data }` or `{ s
 
 | Method | Path relative to `/api/v1` |
 |---|---|
-| GET | `/health`, `/products`, `/products/:slug`, `/categories`, `/offers`, `/delivery-areas`, `/store`, `/announcement`, `/search-suggestions` |
+| GET | `/health`, `/products`, `/products/:slug`, `/categories`, `/offers`, `/delivery-areas`, `/store`, `/announcement`, `/search-suggestions`, `/website-share` |
 | POST | `/cart/validate`, `/checkout/whatsapp` |
 | GET | `/admin/me`, `/admin/dashboard`, `/admin/inventory`, `/admin/inventory/movements` |
 | GET, POST | `/admin/products`, `/admin/categories`, `/admin/discounts`, `/admin/coupons`, `/admin/delivery-areas`, `/admin/revenue` |
@@ -25,16 +25,19 @@ Routes are under `/api/v1`. JSON responses use `{ success: true, data }` or `{ s
 ## Catalogue and announcements
 
 - Catalogue parameters are `search`, `category`, `minPrice`, `maxPrice`, `inStock`, `featured`, `bestDeal`, `sort`, `page` and `limit`. Sort values are `featured`, `price_asc`, `price_desc` and `newest`. Page defaults to 1 and limit to 20, with a maximum of 50.
+- `PATCH /admin/categories/:id` changes only the supplied fields. Set `imageUrl` to a public HTTPS Cloudinary image delivery URL to use a custom thumbnail, or `null` to restore the default. Bundled thumbnails follow the category slug when display order changes.
+- For a file upload, the same PATCH accepts `multipart/form-data` with a JSON string in `fields` and one JPEG, PNG or WebP file in `thumbnail` up to 1 MiB after compression. Omit `imageUrl` when uploading a file. The server signs the Cloudinary upload and stores the returned thumbnail on the category.
 - Search suggestions require trimmed `search` text of 2–120 characters. They return up to five published, priced products as `items` with `id`, `slug` and `name`, matching name, brand, SKU or category text.
 - The public announcement route returns `{ announcement }`, with `null` outside a live schedule. It returns a linked coupon code only while the coupon is active and public. Admin create and update accept `{ id?, announcement }`. Delete takes `id` in the query. Dates use ISO timestamps. An optional CTA uses a storefront-relative path. A countdown requires an end time.
+- The website share route returns `{ offer }` with `no-store`. The offer contains the selected live public coupon's code, discount, restrictions, end time, and localized campaign lines, or is `null` when unavailable. The active-admin settings PATCH accepts `websiteShare: { couponId, messageEn, messageTe }`. Supply `null` as the coupon ID to clear the selection and its copy.
 
 ## Cart and WhatsApp checkout
 
-Send `items` as `{ variantId, quantity }` records with UUID variant IDs, 1–999 units per line and up to 50 lines. `couponCode` and `areaId` may be null. `fulfillment` defaults to `pickup`. Delivery requests use the selected area UUID.
+Send `items` as `{ variantId, quantity }` records with unique UUID variant IDs, 1–999 units per line and up to 50 lines. `couponCode` and `areaId` may be null. `fulfillment` defaults to `pickup`. Delivery requests use the selected area UUID.
 
-Validation returns `pricing`, `totalSavings`, `delivery`, `grandTotal`, `orderingEnabled`, `issues` and `lineDetails`. Lines include the public product slug, thumbnail, reference and selling unit prices, effective offer price, discount percentage and savings. Savings display uses the pricing result.
+Validation returns `pricing`, `totalSavings`, `delivery`, `grandTotal`, `orderingEnabled`, `issues`, `lineDetails`, `unavailableLines` and `quoteFingerprint`. Order lines include the public product slug, thumbnail, reference and selling unit prices, effective offer price, discount percentage, savings and the subtotal before the cart coupon. `availableStock` accounts for the other cart lines that use the same stock and is null when standalone stock is unknown. Unavailable lines identify the variants that shoppers can remove from their cart. Required pricing, stock or settings read failures return 503.
 
-Checkout adds `phone`, optional `name`, `address`, `landmark`, `notes`, `language` and `acknowledgedTotal`. Phone input must contain at least 10 digits. Delivery requires an address. Supported message languages are `en` and `te`. The server recalculates the cart before returning the draft. Validation issues or a changed acknowledged total set `requiresReview` and return null `message` and `whatsappUrl`. A changed total carries `reviewReason: "total_changed"`. A usable draft includes `message`, `whatsappUrl` and `requiresStoreConfirmation: true`.
+Checkout adds `phone`, optional `name`, `address`, `landmark`, `notes`, `language`, `acknowledgedTotal` and `acknowledgedQuote`. Submit the last displayed `quoteFingerprint` as `acknowledgedQuote`. Phone input must contain at least 10 digits. Delivery requires an address. Supported message languages are `en` and `te`. The server recalculates the cart before returning the draft. Validation issues or a changed acknowledged total or quote set `requiresReview` and return null `message` and `whatsappUrl`. Changed quotes carry `reviewReason` of `total_changed` or `quote_changed`. A usable draft includes `message`, `whatsappUrl` and `requiresStoreConfirmation: true`.
 
 Both routes rate-limit by IP and endpoint within each application instance. Cart validation allows 60 requests per minute and WhatsApp checkout allows 20. Rate-limit responses include `Retry-After`.
 

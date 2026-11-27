@@ -6,6 +6,7 @@ An English and Telugu storefront for Sridevi Collections in Govindapuram, Srikak
 
 - Responsive home, shop, product details, cart, checkout and store information pages. A shared 1280 px container aligns desktop content. The catalogue uses two, three or four columns, with compact square product cards and a 520 px maximum desktop gallery.
 - Search suggestions, category and offer filters, variants, localized browsing, product sharing, and related product recommendations.
+- Bilingual website sharing from the navbar and manual WhatsApp confirmation. Admins can select an active public promotion in Offers. `NEXT_PUBLIC_STOREFRONT_URL` sets the canonical production link used in shares.
 - Browser-local cart and send confirmation. The server revalidates prices, stock, coupons and delivery when preparing the WhatsApp draft. Inventory changes are handled by admins.
 - Admin tools for products, images, stock, promotions, coupons, delivery zones, private payment QR, spreadsheets and revenue.
 

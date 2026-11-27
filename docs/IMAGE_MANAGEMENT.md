@@ -11,6 +11,10 @@ Product images use signed direct browser uploads to Cloudinary and authenticated
 
 The editor handles one file per upload. The SKU filename mapper recognizes names such as `SLC-001_01.jpg` and checks duplicates and the product image limit. Spreadsheet `image_filename` values are variant references. They do not upload or attach media.
 
+## Category thumbnails
+
+In Categories, select Edit and choose a JPEG, PNG or WebP file. The editor previews it locally and applies the same compression limits as product images. Save Changes sends the compressed file to the active-admin category endpoint, which signs the Cloudinary upload, validates the returned metadata and saves the thumbnail with the category fields. Cancel discards the selection. Use default thumbnail restores the bundled artwork or placeholder. Replacing a category thumbnail leaves the previous Cloudinary asset available for shared URLs.
+
 ## Storefront delivery
 
 Cards render square white frames with `object-contain`. Versioned Cloudinary product URLs use 240, 360, 540 and 720 px responsive candidates with automatic format and quality. The first shop product image loads eagerly and offscreen cards load lazily. Alternate card images load on mouse hover. A failed transformed URL falls back to the original source, then to a placeholder if needed.

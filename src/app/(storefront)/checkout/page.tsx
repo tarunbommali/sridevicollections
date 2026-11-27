@@ -1,4 +1,6 @@
 import { StorefrontShell } from "@/components/layouts/storefront-shell";
+import { Breadcrumb } from "@/components/shared/breadcrumb";
+import { LocalizedText } from "@/components/shared/localized-text";
 import { CheckoutView } from "@/features/checkout/components/checkout-view";
 import { listPublicDeliveryZones } from "@/features/delivery/service";
 import { getPublicStoreInfo } from "@/features/storefront/service";
@@ -12,11 +14,13 @@ export default async function CheckoutPage() {
   ]);
 
   return (
-    <StorefrontShell location={store?.address} showFooter={false}>
-      <div className="space-y-6">
-        <h1 className="text-2xl font-bold text-foreground">
-          WhatsApp Checkout
-        </h1>
+    <StorefrontShell location={store?.address} showFooter={false} showSearch={false}>
+      <div className="mx-auto max-w-4xl">
+        <h1 className="sr-only"><LocalizedText section="checkout" field="title" /></h1>
+        <Breadcrumb items={[
+          { label: <LocalizedText section="nav" field="cart" />, href: "/cart" },
+          { label: <LocalizedText section="nav" field="checkout" /> },
+        ]} />
         <CheckoutView
           zones={zones}
           pickupEnabled={store?.pickup_enabled ?? true}

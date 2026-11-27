@@ -5,19 +5,21 @@ import { listAdminAnnouncements } from "@/features/announcements/service";
 import { createClient } from "@/lib/server";
 import { AdminShell } from "@/components/layouts/admin-shell";
 import { OffersManager } from "@/features/discounts/components/offers-manager";
+import { getAdminStoreSettings } from "@/features/settings/service";
 
 export const instant = false;
 
 export default async function AdminOffersPage() {
   const { user, profile } = await requireActiveAdmin();
   const db = await createClient();
-  const [discounts, coupons, announcements, targets, products, categories] = await Promise.all([
+  const [discounts, coupons, announcements, targets, products, categories, settings] = await Promise.all([
     listAdminDiscounts(),
     listAdminCoupons(),
     listAdminAnnouncements(),
     listAdminCouponTargets(),
     db.from("products").select("id,name").order("name"),
     db.from("categories").select("id,name").order("name"),
+    getAdminStoreSettings(),
   ]);
 
   return (
@@ -36,7 +38,12 @@ export default async function AdminOffersPage() {
           </p>
         </div>
         <OffersManager initialDiscounts={discounts} initialCoupons={coupons} initialAnnouncements={announcements}
-          initialTargets={targets} products={products.data ?? []} categories={categories.data ?? []} />
+          initialTargets={targets} products={products.data ?? []} categories={categories.data ?? []}
+          websiteShare={{
+            website_share_coupon_id: settings.website_share_coupon_id,
+            website_share_message_en: settings.website_share_message_en,
+            website_share_message_te: settings.website_share_message_te,
+          }} />
       </div>
     </AdminShell>
   );
