@@ -7,7 +7,7 @@ const couponFields = z.object({
       .trim()
       .min(2)
       .max(32)
-      .transform((value) => value.toUpperCase()),
+      .transform((value) => value.replace(/\s+/g, "").toUpperCase()),
     name: z.string().trim().min(2).max(120),
     description: z.string().trim().max(500).nullable().optional(),
     type: discountTypeSchema,

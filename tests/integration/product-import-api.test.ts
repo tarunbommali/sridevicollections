@@ -13,7 +13,7 @@ vi.mock("@/lib/server", () => ({ createClient: async () => ({ rpc }) }));
 function request(fields: Record<string, string> = {}) {
   const form = new FormData();
   form.set("file", new File([
-    "sku,variant_sku,name,category,selling_price,original_price,stock_quantity\nITEM-1,VAR-1,Test item,Jewellery,80,100,0\n",
+    "sku,variant_sku,name,category,original_price,stock_quantity\nITEM-1,VAR-1,Test item,Jewellery,100,0\n",
   ], "products.csv"));
   for (const [key, value] of Object.entries(fields)) form.set(key, value);
   return new Request("http://localhost/api/v1/admin/import", { method: "POST", body: form });
@@ -38,9 +38,9 @@ describe("Product import HTTP flow", () => {
     const response = await preview(request());
     const { data: result } = await response.json();
     expect(result.counts).toEqual({ created: 1, updated: 0, invalid: 0, skipped: 0 });
-    expect(result.rows[0].sellingPrice).toBe("80");
+    expect(result.rows[0].originalPrice).toBe("100");
     expect(rpc).toHaveBeenNthCalledWith(1, "import_products", {
-      p_rows: [expect.objectContaining({ sku: "ITEM-1", variant_sku: "VAR-1", selling_price: 80, original_price: 100, stock_quantity: 0 })],
+      p_rows: [expect.objectContaining({ sku: "ITEM-1", variant_sku: "VAR-1", original_price: 100, stock_quantity: 0 })],
       p_commit: false,
       p_operation_id: result.operationId,
     });

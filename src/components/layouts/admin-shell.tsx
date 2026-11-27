@@ -5,6 +5,7 @@ import {
   Boxes,
   FolderTree,
   Tag,
+  Palette,
   Settings,
   LogOut,
 } from "lucide-react";
@@ -20,6 +21,7 @@ interface AdminShellProps {
     | "/admin/inventory"
     | "/admin/categories"
     | "/admin/offers"
+    | "/admin/branding"
     | "/admin/settings";
   children: React.ReactNode;
 }
@@ -30,6 +32,7 @@ const NAV_ITEMS = [
   { href: "/admin/inventory", label: "Inventory", icon: Boxes },
   { href: "/admin/offers", label: "Offers", icon: Tag },
   { href: "/admin/categories", label: "Categories", icon: FolderTree },
+  { href: "/admin/branding", label: "Branding", icon: Palette },
   { href: "/admin/settings", label: "Settings", icon: Settings },
 ] as const;
 

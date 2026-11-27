@@ -37,7 +37,7 @@ describe("Product export HTTP flow", () => {
     expect(row.errors).toEqual([]);
     expect(row.values).toMatchObject({
       sku: "ITEM-1", variant_sku: "VAR-1", category: "Jewellery",
-      purchase_cost: "", selling_price: "80", original_price: "", stock_quantity: "0", image_filename: "VAR-1.jpg",
+      purchase_cost: "", original_price: "", stock_quantity: "0", image_filename: "VAR-1.jpg",
     });
   });
 

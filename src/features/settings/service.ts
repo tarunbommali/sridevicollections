@@ -6,6 +6,7 @@ import {
   verifyCloudinaryAsset,
 } from "@/lib/cloudinary/server";
 import { validateVerifiedImageAsset } from "@/features/images/service";
+import { fetchGoogleSheetCsv } from "@/features/imports/google-sheets";
 import type { Database } from "@/types/database.types";
 import type { z } from "zod";
 import type {
@@ -58,6 +59,15 @@ export async function updateAdminStoreSettings(
     patch.default_language = input.defaultLanguage;
   if (input.defaultLowStockThreshold !== undefined)
     patch.default_low_stock_threshold = input.defaultLowStockThreshold;
+  if (input.googleSheetsImportUrl !== undefined) {
+    if (!input.googleSheetsImportUrl) {
+      patch.google_sheets_import_url = null;
+      patch.google_sheets_last_fetched_at = null;
+    } else {
+      const { parsed } = await fetchGoogleSheetCsv(input.googleSheetsImportUrl);
+      patch.google_sheets_import_url = parsed.canonicalUrl;
+    }
+  }
 
   const { data, error } = await supabase
     .from("store_settings")
@@ -67,6 +77,13 @@ export async function updateAdminStoreSettings(
     .single();
 
   if (error || !data) {
+    if (error?.code === "PGRST204" || error?.code === "42703") {
+      throw new AppError(
+        "MIGRATION_REQUIRED",
+        "Database migration 20261127090000_google_sheets_import_setting.sql is not applied yet.",
+        503,
+      );
+    }
     throw new AppError("DB_ERROR", "Failed to update store settings.", 500);
   }
 

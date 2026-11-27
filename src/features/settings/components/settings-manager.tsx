@@ -34,6 +34,10 @@ export function SettingsManager({
   const [zoneName, setZoneName] = useState("");
   const [zoneMin, setZoneMin] = useState("0");
   const [zoneFee, setZoneFee] = useState("0");
+  const [sheetUrl, setSheetUrl] = useState(
+    initialSettings.google_sheets_import_url ?? "",
+  );
+  const [savingSheet, setSavingSheet] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -59,6 +63,35 @@ export function SettingsManager({
     }
     setSettings(json.data.settings);
     setMessage("Settings saved.");
+  }
+
+  async function handleSaveGoogleSheet(nextUrl: string | null) {
+    setError(null);
+    setMessage(null);
+    setSavingSheet(true);
+    try {
+      const res = await fetch("/api/v1/admin/settings", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          googleSheetsImportUrl: nextUrl?.trim() || null,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        setError(json.error?.message ?? "Failed to validate Google Sheet.");
+        return;
+      }
+      setSettings(json.data.settings);
+      setSheetUrl(json.data.settings.google_sheets_import_url ?? "");
+      setMessage(
+        nextUrl?.trim()
+          ? "Google Sheet verified and saved."
+          : "Google Sheet removed.",
+      );
+    } finally {
+      setSavingSheet(false);
+    }
   }
 
   async function handleAddZone(event: React.FormEvent) {
@@ -169,6 +202,67 @@ export function SettingsManager({
       </form>
 
       <PaymentQrManager initiallyConfigured={Boolean(initialSettings.payment_qr_public_id && initialSettings.payment_qr_asset_id)} />
+
+      <div className="space-y-4 rounded-xl border border-border bg-card p-6">
+        <div>
+          <h2 className="text-base font-semibold text-foreground">
+            Product import settings
+          </h2>
+          <p className="text-sm text-muted-foreground">
+            Configure your default Google Sheets master spreadsheet for product
+            imports.
+          </p>
+        </div>
+        <div>
+          <label
+            htmlFor="set-gsheet"
+            className="block text-sm font-medium text-foreground"
+          >
+            Default Google Sheets URL
+          </label>
+          <input
+            id="set-gsheet"
+            type="url"
+            value={sheetUrl}
+            onChange={(e) => setSheetUrl(e.target.value)}
+            placeholder="https://docs.google.com/spreadsheets/d/..."
+            className="mt-1 min-h-11 w-full rounded-lg border border-border bg-card px-3 text-sm"
+          />
+          <p className="mt-1 text-xs text-muted-foreground">
+            Only share spreadsheets without confidential purchase costs or
+            supplier details; use Excel/CSV upload for private data.
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            type="button"
+            disabled={savingSheet}
+            onClick={() => handleSaveGoogleSheet(sheetUrl)}
+          >
+            {savingSheet ? "Verifying..." : "Save settings"}
+          </Button>
+          {settings.google_sheets_import_url ? (
+            <>
+              <a
+                href={settings.google_sheets_import_url}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex min-h-10 items-center rounded-md border border-border px-3 text-sm font-medium text-foreground hover:bg-muted"
+              >
+                Open Google Sheet
+              </a>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={savingSheet}
+                onClick={() => handleSaveGoogleSheet(null)}
+              >
+                Remove
+              </Button>
+            </>
+          ) : null}
+        </div>
+      </div>
 
       <div className="space-y-4 rounded-xl border border-border bg-card p-6">
         <h2 className="text-base font-semibold text-foreground">

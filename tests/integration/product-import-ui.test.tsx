@@ -3,6 +3,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { ProductImport } from "@/features/products/components/product-import";
 import type { ImportPreview } from "@/features/imports/columns";
 
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ refresh: vi.fn() }),
+}));
+
 describe("Product import panel", () => {
   afterEach(() => vi.unstubAllGlobals());
 
@@ -11,7 +15,7 @@ describe("Product import panel", () => {
       operationId: "17171717-1717-4717-8717-171717171717",
       rows: [{
         rowNumber: 2, sku: "ITEM-1", variantSku: "VAR-1", name: "Test item",
-        category: "Jewellery", imageFilename: "", sellingPrice: "", originalPrice: "", stockQuantity: "0",
+        category: "Jewellery", imageFilename: "", originalPrice: "", stockQuantity: "0",
         action: "create_draft", errors: [],
       }],
       counts: { created: 1, updated: 0, invalid: 0, skipped: 0 },
@@ -115,7 +119,7 @@ describe("Product import panel", () => {
       .mockResolvedValueOnce({ ok: true, json: async () => ({ success: true, data: preview }) })
       .mockResolvedValueOnce({ ok: true, json: async () => ({ success: true, data: preview }) })
       .mockResolvedValueOnce({ ok: false, json: async () => ({
-        success: false, error: { message: "Import exceeds the maximum of 500 rows." },
+        success: false, error: { message: "Import exceeds the maximum of 5000 rows." },
       }) });
     vi.stubGlobal("fetch", fetch);
     render(<ProductImport onCommitted={vi.fn()} onError={vi.fn()} />);
@@ -134,8 +138,27 @@ describe("Product import panel", () => {
     expect(screen.getByText("Original product")).toBeVisible();
     fireEvent.change(input, { target: { files: [new File(["new data"], "second.xlsx")] } });
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
-    expect(await screen.findByRole("alert")).toHaveTextContent("500 rows");
+    expect(await screen.findByRole("alert")).toHaveTextContent("5000 rows");
     expect(screen.queryByRole("button", { name: "Review and Confirm" })).not.toBeInTheDocument();
     expect(fetch.mock.calls[2][1].body.get("file").name).toBe("second.xlsx");
+  });
+
+  it("shows Fetch and Sync buttons when Google Sheet URL is configured", () => {
+    render(
+      <ProductImport
+        onCommitted={vi.fn()}
+        onError={vi.fn()}
+        initialGoogleSheet={{
+          url: "https://docs.google.com/spreadsheets/d/1IAmNSP2kRq3dn_ae3PGLB-VfckRYTrpu51M7Wwm0n7U/edit#gid=0",
+          lastFetchedAt: null,
+        }}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Import Products" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Google Sheets" }));
+    expect(screen.getByRole("button", { name: "Fetch" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Sync" })).toBeVisible();
+    expect(screen.getByRole("link", { name: /Open Google Sheet/i })).toBeVisible();
   });
 });

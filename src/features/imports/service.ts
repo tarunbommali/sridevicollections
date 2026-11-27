@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { createClient } from "@/lib/server";
 import { AppError } from "@/lib/errors/app-error";
 import { slugify } from "@/lib/validation/slug";
@@ -5,7 +6,7 @@ import { productStatusSchema, sellingUnitSchema } from "@/features/products/sche
 import { z } from "zod";
 import type { Json } from "@/types/database.types";
 import type { ImportPreview, ImportPreviewRow } from "./columns";
-import type { SpreadsheetRow } from "./spreadsheet";
+import { IMPORT_BATCH_SIZE, type SpreadsheetRow } from "./spreadsheet";
 
 const sku = z.string().regex(/^[A-Z0-9-]{2,40}$/, "Use 2–40 letters, digits or hyphens.");
 const integer = z.string().regex(/^\d+$/, "Use a whole number.").transform(Number)
@@ -26,7 +27,6 @@ const rowSchema = z.object({
   selling_unit: sellingUnitSchema.optional(),
   units_per_pack: integer.refine((value) => value > 0, "Use at least 1.").optional(),
   purchase_cost: integer.optional(),
-  selling_price: integer.optional(),
   original_price: integer.optional(),
   stock_quantity: integer.optional(),
   low_stock_threshold: integer.optional(),
@@ -75,7 +75,7 @@ export function validateImportRecords(records: SpreadsheetRow[]) {
       }
       if (!data.variant_sku && [
         data.variant_name, data.selling_unit, data.units_per_pack, data.purchase_cost,
-        data.selling_price, data.original_price, data.stock_quantity, data.low_stock_threshold, data.expiry_date, data.image_filename,
+        data.original_price, data.stock_quantity, data.low_stock_threshold, data.expiry_date, data.image_filename,
       ].some((value) => value !== undefined)) {
         rowErrors.push("variant_sku is required when variant fields are supplied.");
       }
@@ -97,7 +97,6 @@ export function validateImportRecords(records: SpreadsheetRow[]) {
       variantSku: cells.variant_sku ?? "",
       name: cells.name ?? "",
       category: cells.category ?? "",
-      sellingPrice: cells.selling_price ?? "",
       originalPrice: cells.original_price ?? "",
       stockQuantity: cells.stock_quantity ?? "",
       imageFilename: cells.image_filename ?? "",
@@ -121,29 +120,19 @@ const outcomeSchema = z.object({
   })),
 });
 
-export async function runProductImport(
-  records: SpreadsheetRow[],
+export function deriveBatchOperationId(operationId: string, batchIndex: number): string {
+  const hex = createHash("sha256")
+    .update(`${operationId}:batch:${batchIndex}`)
+    .digest("hex");
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-a${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
+}
+
+async function callImportRpc(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  payload: Record<string, unknown>[],
   operationId: string,
   commit: boolean,
-): Promise<ImportPreview> {
-  const entries = validateImportRecords(records);
-  // A product may use multiple rows. Let any consistent row supply its shared fields.
-  const shared = new Map<string, Record<string, unknown>>();
-  for (const { row, data } of entries) {
-    if (!data || row.errors.length) continue;
-    const fields = shared.get(row.sku) ?? {};
-    for (const key of productFields) {
-      if (data[key] !== undefined) fields[key] = data[key];
-    }
-    if (data.name) fields.slug = data.slug;
-    shared.set(row.sku, fields);
-  }
-  const payload = entries.map(({ row, data }) => ({
-    rowNumber: row.rowNumber,
-    errors: row.errors,
-    ...(!row.errors.length && data ? { ...data, ...shared.get(row.sku) } : {}),
-  }));
-  const supabase = await createClient();
+) {
   const { data, error } = await supabase.rpc("import_products", {
     p_rows: payload as Json,
     p_operation_id: operationId,
@@ -171,8 +160,59 @@ export async function runProductImport(
     });
     throw new AppError("IMPORT_FAILED", "Could not process the product import.", 500);
   }
+  return outcome.data;
+}
 
-  const byRow = new Map(outcome.data.rows.map((row) => [row.rowNumber, row]));
+export async function runProductImport(
+  records: SpreadsheetRow[],
+  operationId: string,
+  commit: boolean,
+): Promise<ImportPreview> {
+  const entries = validateImportRecords(records);
+  // A product may use multiple rows. Let any consistent row supply its shared fields.
+  const shared = new Map<string, Record<string, unknown>>();
+  for (const { row, data } of entries) {
+    if (!data || row.errors.length) continue;
+    const fields = shared.get(row.sku) ?? {};
+    for (const key of productFields) {
+      if (data[key] !== undefined) fields[key] = data[key];
+    }
+    if (data.name) fields.slug = data.slug;
+    shared.set(row.sku, fields);
+  }
+  const payload = entries.map(({ row, data }) => ({
+    rowNumber: row.rowNumber,
+    errors: row.errors,
+    ...(!row.errors.length && data ? { ...data, ...shared.get(row.sku) } : {}),
+  }));
+  const supabase = await createClient();
+
+  const mergedRows: Array<z.infer<typeof outcomeSchema>["rows"][number]> = [];
+  let stockMovementsRecorded = 0;
+  let committed = commit;
+
+  if (payload.length <= IMPORT_BATCH_SIZE) {
+    const outcome = await callImportRpc(supabase, payload, operationId, commit);
+    mergedRows.push(...outcome.rows);
+    stockMovementsRecorded = outcome.stockMovementsRecorded;
+    committed = outcome.committed;
+  } else {
+    for (let i = 0; i < payload.length; i += IMPORT_BATCH_SIZE) {
+      const batchIndex = Math.floor(i / IMPORT_BATCH_SIZE);
+      const batchOpId = deriveBatchOperationId(operationId, batchIndex);
+      const outcome = await callImportRpc(
+        supabase,
+        payload.slice(i, i + IMPORT_BATCH_SIZE),
+        batchOpId,
+        commit,
+      );
+      mergedRows.push(...outcome.rows);
+      stockMovementsRecorded += outcome.stockMovementsRecorded;
+      committed = committed && outcome.committed;
+    }
+  }
+
+  const byRow = new Map(mergedRows.map((row) => [row.rowNumber, row]));
   const rows = entries.map(({ row }) => ({ ...row, ...byRow.get(row.rowNumber) }));
   const products = new Map<string, ImportPreviewRow["action"]>();
   const priority = { skipped: 0, update: 1, create_draft: 2, error: 3 };
@@ -184,5 +224,12 @@ export async function runProductImport(
   const counts = { created: 0, updated: 0, invalid: 0, skipped: 0 };
   const countKey = { create_draft: "created", update: "updated", error: "invalid", skipped: "skipped" } as const;
   for (const action of products.values()) counts[countKey[action]]++;
-  return { ...outcome.data, rows, counts, operationId };
+  return {
+    committed,
+    stockMovementsRecorded,
+    rows,
+    counts,
+    operationId,
+    ...(records.length > IMPORT_BATCH_SIZE ? { batchRecords: records } : {}),
+  };
 }

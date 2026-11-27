@@ -744,6 +744,8 @@ export interface Database {
           default_low_stock_threshold: number;
           payment_qr_public_id: string | null;
           payment_qr_asset_id: string | null;
+          google_sheets_import_url: string | null;
+          google_sheets_last_fetched_at: string | null;
           updated_at: string;
         };
         Insert: {
@@ -760,6 +762,8 @@ export interface Database {
           default_low_stock_threshold?: number;
           payment_qr_public_id?: string | null;
           payment_qr_asset_id?: string | null;
+          google_sheets_import_url?: string | null;
+          google_sheets_last_fetched_at?: string | null;
           updated_at?: string;
         };
         Update: {
@@ -776,6 +780,8 @@ export interface Database {
           default_low_stock_threshold?: number;
           payment_qr_public_id?: string | null;
           payment_qr_asset_id?: string | null;
+          google_sheets_import_url?: string | null;
+          google_sheets_last_fetched_at?: string | null;
           updated_at?: string;
         };
         Relationships: [];

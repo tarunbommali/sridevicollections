@@ -4,7 +4,8 @@ import { AppError } from "@/lib/errors/app-error";
 import { importColumns } from "./columns";
 
 export const MAX_IMPORT_FILE_BYTES = 4 * 1024 * 1024;
-export const MAX_IMPORT_ROWS = 500;
+export const MAX_IMPORT_ROWS = 5000;
+export const IMPORT_BATCH_SIZE = 200;
 export interface SpreadsheetRow {
   rowNumber: number;
   values: Record<string, string>;

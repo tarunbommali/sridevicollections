@@ -25,17 +25,17 @@ describe("Phase 9 spreadsheet security & formula protection", () => {
     ).rejects.toThrow(/Macro-enabled/);
   });
 
-  it("enforces 500-row import limit", async () => {
+  it("enforces 5,000-row import limit", async () => {
     const header = "sku,variant_sku,name,category,original_price\n";
     const rows = Array.from(
-      { length: 501 },
+      { length: 5001 },
       (_, i) => `SLC-${i},SLC-V-${i},Item ${i},Jewellery,100`,
     ).join("\n");
     const buffer = new TextEncoder().encode(header + rows).buffer;
 
     await expect(
       parseSpreadsheetRows(buffer, "too-many.csv"),
-    ).rejects.toThrow(/500 rows/);
+    ).rejects.toThrow(/5000 rows/);
   });
 
   it("neutralizes dangerous formula prefixes on CSV export (T30)", () => {

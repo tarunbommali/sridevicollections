@@ -12,11 +12,13 @@ import type { ProductStatusAction } from "@/features/products/schemas";
 interface ProductListProps {
   initialProducts: ProductWithVariants[];
   categories: CategoryRow[];
+  initialGoogleSheet?: { url: string | null; lastFetchedAt: string | null };
 }
 
 export function ProductList({
   initialProducts,
   categories,
+  initialGoogleSheet,
 }: ProductListProps) {
   const [products, setProducts] = useState<ProductWithVariants[]>(initialProducts);
   const [search, setSearch] = useState("");
@@ -151,7 +153,11 @@ export function ProductList({
         </Link>
       </div>
 
-      <ProductImport onCommitted={refreshProducts} onError={setError} />
+      <ProductImport
+        onCommitted={refreshProducts}
+        onError={setError}
+        initialGoogleSheet={initialGoogleSheet}
+      />
 
       {selectedIds.length > 0 ? (
         <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-accent/50 px-4 py-2 text-sm">

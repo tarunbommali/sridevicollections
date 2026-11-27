@@ -15,6 +15,7 @@ export const updateStoreSettingsSchema = z.object({
   pickupEnabled: z.boolean().optional(),
   defaultLanguage: z.enum(["en", "te"]).optional(),
   defaultLowStockThreshold: z.coerce.number().int().min(0).max(999).optional(),
+  googleSheetsImportUrl: z.string().trim().max(500).nullable().optional(),
 });
 
 export const setPaymentQrSchema = z.object({

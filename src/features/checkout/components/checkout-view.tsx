@@ -344,9 +344,9 @@ export function CheckoutView({
         <div className="space-y-2 border-y border-border py-3">
           <label htmlFor="checkout-coupon" className="font-medium">Have a coupon code?</label>
           <div className="flex gap-2">
-            <input id="checkout-coupon" value={couponInput} maxLength={32} onChange={(event) => setCouponInput(event.target.value)}
+            <input id="checkout-coupon" value={couponInput} maxLength={32} onChange={(event) => setCouponInput(event.target.value.replace(/\s+/g, "").toUpperCase())}
               onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); if (couponInput.trim() && !submitting) changeCoupon(couponInput); } }}
-              placeholder="Enter coupon code" className="min-h-11 min-w-0 flex-1 rounded-md border border-border px-3" />
+              placeholder="Enter coupon code" className="min-h-11 min-w-0 flex-1 rounded-md border border-border px-3 font-mono uppercase placeholder:font-sans placeholder:normal-case" />
             <Button type="button" variant="outline" disabled={!couponInput.trim() || submitting} onClick={() => changeCoupon(couponInput)}>Apply</Button>
           </div>
           {state.couponCode && <div className="flex flex-wrap items-center gap-x-2">

@@ -279,6 +279,7 @@ async function readCachedCategories() {
     if (isMissingRelationError(error)) {
       return [];
     }
+    console.error("[storefront] Failed to load categories:", error.code, error.message);
     throw new AppError("DB_ERROR", "Failed to load categories.", 500);
   }
   return data ?? [];
@@ -303,6 +304,7 @@ async function readCachedStoreInfo() {
     if (isMissingRelationError(error)) {
       return null;
     }
+    console.error("[storefront] Failed to load store settings:", error.code, error.message);
     throw new AppError("DB_ERROR", "Failed to load store settings.", 500);
   }
   return data;
