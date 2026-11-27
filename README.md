@@ -35,6 +35,8 @@ npx playwright install chromium
 npm run test:e2e
 ```
 
+`npm run typecheck` generates Next.js declarations before running TypeScript, so it works on a fresh checkout after installing dependencies.
+
 Playwright uses an available local server on port 3000 or starts the built app. Point `NEXT_PUBLIC_APP_URL` at the local test server and use a development database with a published product for catalogue and detail layout coverage. Plain SQL integration scripts run separately against a disposable database. See [test cases and release gates](docs/TEST_CASES.md).
 
 ## Documentation
