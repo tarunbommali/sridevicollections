@@ -100,7 +100,7 @@ export function CategoryManager({ initialCategories }: CategoryManagerProps) {
               required
               minLength={2}
               placeholder="e.g. Jewellery"
-              className="mt-1 min-h-11 w-full rounded-lg border border-border bg-white px-3 text-sm"
+              className="mt-1 min-h-11 w-full rounded-lg border border-border bg-card px-3 text-sm"
             />
           </div>
           <div>
@@ -116,7 +116,7 @@ export function CategoryManager({ initialCategories }: CategoryManagerProps) {
               min={0}
               value={displayOrder}
               onChange={(e) => setDisplayOrder(e.target.value)}
-              className="mt-1 min-h-11 w-full rounded-lg border border-border bg-white px-3 text-sm"
+              className="mt-1 min-h-11 w-full rounded-lg border border-border bg-card px-3 text-sm"
             />
           </div>
           <div>
@@ -130,7 +130,7 @@ export function CategoryManager({ initialCategories }: CategoryManagerProps) {
               id="cat-desc"
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              className="mt-1 min-h-11 w-full rounded-lg border border-border bg-white px-3 text-sm"
+              className="mt-1 min-h-11 w-full rounded-lg border border-border bg-card px-3 text-sm"
             />
           </div>
         </div>
@@ -168,7 +168,7 @@ export function CategoryManager({ initialCategories }: CategoryManagerProps) {
                   <span
                     className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium ${
                       category.is_active
-                        ? "bg-emerald-100 text-emerald-800"
+                        ? "bg-success/10 text-success-text"
                         : "bg-muted text-muted-foreground"
                     }`}
                   >

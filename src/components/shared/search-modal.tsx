@@ -39,7 +39,7 @@ export function SearchModal() {
         type="button"
         onClick={() => setOpen(true)}
         aria-label="Search products"
-        className="hidden size-11 items-center justify-center border border-border bg-white text-foreground transition-colors hover:border-primary hover:text-primary md:inline-flex"
+        className="hidden size-11 items-center justify-center border border-border bg-card text-foreground transition-colors hover:border-primary hover:text-primary md:inline-flex"
       >
         <Search className="size-4" />
       </button>
@@ -50,7 +50,7 @@ export function SearchModal() {
               role="dialog"
               aria-modal="true"
               aria-label="Search shop"
-              className="fixed inset-0 z-50 flex items-start justify-center bg-black/50 px-4 pt-24"
+              className="fixed inset-0 z-50 flex items-start justify-center bg-overlay/50 px-4 pt-24"
               onClick={() => setOpen(false)}
             >
               <div
@@ -78,7 +78,7 @@ export function SearchModal() {
                     value={query}
                     onChange={(e) => setQuery(e.target.value)}
                     placeholder="Search"
-                    className="min-h-11 flex-1 border border-border bg-white px-3 text-sm outline-none focus:border-primary"
+                    className="min-h-11 flex-1 border border-border bg-card px-3 text-sm outline-none focus:border-primary"
                   />
                   <button
                     type="submit"

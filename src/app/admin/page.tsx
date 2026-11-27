@@ -64,7 +64,7 @@ export default async function AdminDashboardPage() {
               ₹{metrics.knownCostValuation}
             </p>
             {metrics.unknownCostVariantCount > 0 ? (
-              <p className="mt-1 text-xs text-amber-700">
+              <p className="mt-1 text-xs text-warning">
                 Excludes {metrics.unknownCostVariantCount} variant(s) with
                 unknown cost
               </p>

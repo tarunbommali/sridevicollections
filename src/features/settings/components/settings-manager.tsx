@@ -95,7 +95,7 @@ export function SettingsManager({
         </div>
       ) : null}
       {message ? (
-        <div className="rounded-lg border border-emerald-300 bg-emerald-50 px-4 py-2 text-sm text-emerald-800">
+        <div className="rounded-lg border border-success/35 bg-success/10 px-4 py-2 text-sm text-success-text">
           {message}
         </div>
       ) : null}
@@ -130,7 +130,7 @@ export function SettingsManager({
             value={whatsappNumber}
             onChange={(e) => setWhatsappNumber(e.target.value)}
             placeholder="91..."
-            className="mt-1 min-h-11 w-full max-w-sm rounded-lg border border-border bg-white px-3 text-sm"
+            className="mt-1 min-h-11 w-full max-w-sm rounded-lg border border-border bg-card px-3 text-sm"
           />
         </div>
 
@@ -178,7 +178,7 @@ export function SettingsManager({
             onChange={(e) => setZoneName(e.target.value)}
             placeholder="Village / Area name"
             required
-            className="min-h-11 rounded-lg border border-border bg-white px-3 text-sm"
+            className="min-h-11 rounded-lg border border-border bg-card px-3 text-sm"
           />
           <input
             type="number"
@@ -186,7 +186,7 @@ export function SettingsManager({
             value={zoneMin}
             onChange={(e) => setZoneMin(e.target.value)}
             placeholder="Min order (₹)"
-            className="min-h-11 rounded-lg border border-border bg-white px-3 text-sm"
+            className="min-h-11 rounded-lg border border-border bg-card px-3 text-sm"
           />
           <input
             type="number"
@@ -194,7 +194,7 @@ export function SettingsManager({
             value={zoneFee}
             onChange={(e) => setZoneFee(e.target.value)}
             placeholder="Delivery fee (₹)"
-            className="min-h-11 rounded-lg border border-border bg-white px-3 text-sm"
+            className="min-h-11 rounded-lg border border-border bg-card px-3 text-sm"
           />
           <Button type="submit">Add Zone</Button>
         </form>

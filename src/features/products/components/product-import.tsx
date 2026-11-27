@@ -277,7 +277,7 @@ export function ProductImport({
             </>
           )}
           <dialog ref={dialog} aria-labelledby="confirm-product-import"
-            className="fixed inset-0 m-auto w-[calc(100%-2rem)] max-w-md rounded-lg border border-border bg-card p-5 text-card-foreground backdrop:bg-black/40">
+            className="fixed inset-0 m-auto w-[calc(100%-2rem)] max-w-md rounded-lg border border-border bg-card p-5 text-card-foreground backdrop:bg-overlay/40">
             <h2 id="confirm-product-import" className="text-lg font-semibold">Save product import?</h2>
             <p className="mt-2 text-sm">
               Import will create {preview?.counts.created ?? 0} drafts and update {preview?.counts.updated ?? 0} existing products.

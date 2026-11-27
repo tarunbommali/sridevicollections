@@ -28,7 +28,7 @@ export function StoreInformationContent({
     <div lang={locale} className="py-4 sm:py-8 lg:grid lg:grid-cols-[minmax(0,1fr)_16rem] lg:items-start lg:gap-12">
       <article className="max-w-2xl space-y-8">
         <div className="space-y-3">
-          <h1 className="type-h1 text-pretty font-semibold text-primary">{labels[page]}</h1>
+          <h1 className="type-h1 text-pretty font-semibold text-foreground">{labels[page]}</h1>
           {copy.review && (
             <p className="inline-block rounded-md border border-border bg-accent px-3 py-1 text-sm font-medium text-primary">
               {labels.draft}
@@ -44,7 +44,7 @@ export function StoreInformationContent({
         ))}
         <div className="flex flex-wrap items-center gap-x-5 gap-y-3 border-t border-border pt-5 text-sm">
           {page === "about" && (
-            <Link href="/shop" className="inline-flex min-h-11 items-center rounded-md bg-primary px-4 font-medium text-primary-foreground">
+            <Link href="/shop" className="inline-flex min-h-11 items-center rounded-md bg-primary px-4 font-medium text-primary-foreground transition-colors hover:bg-primary-hover">
               {labels.explore}
             </Link>
           )}
@@ -58,7 +58,7 @@ export function StoreInformationContent({
         </div>
         {copy.review && (
           <aside className="space-y-3 rounded-lg border border-border bg-card p-5">
-            <h2 id={reviewSectionId} tabIndex={-1} className={`font-semibold text-primary ${headingAnchorClass}`}>{labels.review}</h2>
+            <h2 id={reviewSectionId} tabIndex={-1} className={`font-semibold text-foreground ${headingAnchorClass}`}>{labels.review}</h2>
             <ul className="list-disc space-y-2 pl-5 text-sm leading-relaxed text-muted-foreground">
               {copy.review.map((item) => <li key={item}>{item}</li>)}
             </ul>

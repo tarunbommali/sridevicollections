@@ -1,53 +1,48 @@
 # Sridevi Collections
-Mobile-first local retail catalogue with WhatsApp ordering and admin inventory management for **Sridevi Collections, Govindapuram, Srikakulam** (English / Telugu).
 
-## Status
-The storefront and admin portal are implemented. Launch preparation includes verifying physical inventory, configuring the target environment, and completing owner acceptance testing.
+An English and Telugu storefront for Sridevi Collections in Govindapuram, Srikakulam, with a private inventory and catalogue portal. Customers browse products and prepare an order request to send themselves on WhatsApp. The store confirms the order there.
+
+## What’s implemented
+
+- Responsive home, shop, product details, cart, checkout and store information pages. A shared 1280 px container aligns desktop content. The catalogue uses two, three or four columns, with compact square product cards and a 520 px maximum desktop gallery.
+- Search suggestions, category and offer filters, variants, localized browsing, product sharing, and related product recommendations.
+- Browser-local cart and send confirmation. The server revalidates prices, stock, coupons and delivery when preparing the WhatsApp draft. Inventory changes are handled by admins.
+- Admin tools for products, images, stock, promotions, coupons, delivery zones, private payment QR, spreadsheets and revenue.
+
+The repository contains the implemented application. Release readiness depends on the configured environment, verified stock, current store details and owner acceptance. See the [deployment runbook](docs/DEPLOYMENT.md) for recorded rollout history and release steps.
 
 ## Stack
-Next.js 16 (App Router), TypeScript (strict), React 19, Tailwind CSS v4, shadcn/ui, Supabase (`@supabase/supabase-js`, `@supabase/ssr`), Cloudinary signed uploads, ExcelJS + PapaParse, Zod, Vitest, Playwright, GitHub Actions CI, and Vercel.
 
-Edit [storefront settings](src/config/storefront.ts) to update the default address or set verified Google Maps URLs. Empty map URLs fall back to an address search. A custom address supplied by the store settings is displayed as entered.
+Next.js 16 App Router, React 19, strict TypeScript, Tailwind CSS 4, Supabase PostgreSQL and Auth, and Cloudinary signed uploads. Zod validates requests. ExcelJS and PapaParse handle spreadsheets. Vitest and Playwright cover application behavior, and GitHub Actions verifies changes.
 
-## Local Development Setup
-1. Install Node.js 22 and Git, matching CI.
-2. Install dependencies:
-   ```bash
-   npm ci
-   ```
-3. Copy `.env.example` to `.env.local` and configure:
-   - `NEXT_PUBLIC_APP_URL`
-   - `NEXT_PUBLIC_SUPABASE_URL`
-   - `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`
-   - `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`
-   - `CRON_SECRET`
-4. Apply reviewed migrations in `supabase/migrations/` to your development Supabase project (see [supabase/README.md](supabase/README.md)).
-5. Provision your admin user in Supabase Auth and insert a matching active row in `public.admin_profiles`.
-6. Start the dev server:
-   ```bash
-   npm run dev
-   ```
-   Open `http://localhost:3000` and `/admin/login`.
+## Local development
 
-## Verification Commands
+1. Install Node.js 22 and Git. Run `npm ci`.
+2. Copy [`.env.example`](.env.example) to `.env.local`. Set `NEXT_PUBLIC_APP_URL`, `NEXT_PUBLIC_SUPABASE_URL`, and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` for development. Set the `CLOUDINARY_*` credentials for image management and `CRON_SECRET` for authenticated cleanup.
+3. Apply the reviewed [migrations](supabase/migrations/) to a development database and provision an active admin using the [Supabase setup guide](supabase/README.md).
+4. Run `npm run dev`. Open `http://localhost:3000` for the storefront or `http://localhost:3000/admin/login` for the admin portal.
+
+[Storefront defaults](src/config/storefront.ts) define the fallback address and optional verified Maps links. The displayed address uses the store settings when available. [Global theme and layout tokens](src/app/globals.css) control the shared palette, typography and responsive containers.
+
+## Verification
+
 ```bash
 npm run lint
 npm run typecheck
 npm run test
 npm run build
-npm run test:e2e   # Requires: npx playwright install
+npx playwright install chromium
+npm run test:e2e
 ```
 
-## Documentation Index
-- [PRD](docs/PRD.md)
-- [SYSTEM_DESIGN](docs/SYSTEM_DESIGN.md)
-- [DATABASE_DESIGN](docs/DATABASE_DESIGN.md)
-- [BUSINESS_RULES](docs/BUSINESS_RULES.md)
-- [API_DESIGN](docs/API_DESIGN.md)
-- [UI_UX_SPECIFICATION](docs/UI_UX_SPECIFICATION.md)
-- [IMAGE_MANAGEMENT](docs/IMAGE_MANAGEMENT.md)
-- [PROJECT_STRUCTURE](docs/PROJECT_STRUCTURE.md)
-- [SECURITY](docs/SECURITY.md)
-- [TEST_CASES](docs/TEST_CASES.md)
-- [IMPLEMENTATION_PLAN](docs/IMPLEMENTATION_PLAN.md)
-- [DEPLOYMENT](docs/DEPLOYMENT.md)
+Playwright uses an available local server on port 3000 or starts the built app. Point `NEXT_PUBLIC_APP_URL` at the local test server and use a development database with a published product for catalogue and detail layout coverage. Plain SQL integration scripts run separately against a disposable database. See [test cases and release gates](docs/TEST_CASES.md).
+
+## Documentation
+
+| Topic | Reference |
+|---|---|
+| Product scope and rules | [Product requirements](docs/PRD.md), [Business rules](docs/BUSINESS_RULES.md) |
+| Storefront and admin experience | [UI and UX specification](docs/UI_UX_SPECIFICATION.md) |
+| Architecture and source map | [System design](docs/SYSTEM_DESIGN.md), [Project structure](docs/PROJECT_STRUCTURE.md) |
+| Contracts and data | [API design](docs/API_DESIGN.md), [Database design](docs/DATABASE_DESIGN.md), [Image management](docs/IMAGE_MANAGEMENT.md) |
+| Release and operations | [Implementation plan](docs/IMPLEMENTATION_PLAN.md), [Security](docs/SECURITY.md), [Test cases](docs/TEST_CASES.md), [Deployment](docs/DEPLOYMENT.md), [Supabase setup](supabase/README.md) |

@@ -2,30 +2,26 @@
 
 import { CatalogueImage } from "./catalogue-image";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import Link from "next/link";
 import { ChevronDown, Minus, Plus, Share2, ShoppingBag } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { getDictionary, useLocale } from "@/components/shared/language-switcher";
 import { MAX_CART_LINES, useCart } from "@/features/cart/cart-context";
+import { getDisplayDiscount } from "@/features/pricing/engine";
 import { PriceDisplay } from "@/components/shared/price-display";
-import { StockIndicator } from "@/components/shared/stock-indicator";
-import { ProductCard } from "@/features/storefront/components/product-card";
-import type {
-  PublicProductCardItem,
-  PublicProductDetail,
-} from "@/features/storefront/service";
+import type { PublicProductDetail } from "@/features/storefront/service";
 
 interface ProductDetailViewProps {
   product: PublicProductDetail;
-  relatedProducts?: PublicProductCardItem[];
+  children?: ReactNode;
 }
 
 
 
 export function ProductDetailView({
   product,
-  relatedProducts = [],
+  children,
 }: ProductDetailViewProps) {
   const { state, dispatch, hydrated } = useCart();
   const { shopping, catalogue, product: productLabels } = getDictionary(useLocale());
@@ -34,11 +30,15 @@ export function ProductDetailView({
   );
   const [quantity, setQuantity] = useState(1);
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [shareFeedback, setShareFeedback] = useState("");
+  const [activeImage, setActiveImage] = useState(0);
 
   const selectedVariant =
     product.variants.find((v) => v.id === selectedVariantId) ??
     product.defaultVariant;
   const maxQuantity = Math.max(1, selectedVariant.availableStock);
+  const { percentOff } = getDisplayDiscount(selectedVariant.basePrice, selectedVariant.effectivePrice, selectedVariant.originalPrice);
+  const isLowStock = selectedVariant.isAvailable && selectedVariant.availableStock <= selectedVariant.lowStockThreshold;
 
   function handleAddToCart() {
     if (!hydrated || !selectedVariant.isAvailable) return;
@@ -57,12 +57,21 @@ export function ProductDetailView({
   }
 
   async function handleShare() {
-    const shareUrl = window.location.href;
-    if (navigator.share) {
-      await navigator.share({ title: product.name, url: shareUrl });
-    } else if (navigator.clipboard) {
-      await navigator.clipboard.writeText(shareUrl);
-      setFeedback("Product link copied.");
+    setShareFeedback("");
+    try {
+      const shareUrl = window.location.href;
+      if (navigator.share) {
+        await navigator.share({ title: product.name, url: shareUrl });
+      } else if (navigator.clipboard) {
+        await navigator.clipboard.writeText(shareUrl);
+        setShareFeedback(productLabels.linkCopied);
+      } else {
+        setShareFeedback(productLabels.shareUnavailable);
+      }
+    } catch (error) {
+      if (!(error instanceof DOMException && error.name === "AbortError")) {
+        setShareFeedback(productLabels.shareUnavailable);
+      }
     }
   }
 
@@ -79,13 +88,15 @@ export function ProductDetailView({
             },
           ]
         : [];
+  const multipleImages = galleryImages.length > 1;
+  const description = product.description?.trim();
 
   return (
-    <div className="space-y-16">
-      <div className="space-y-6">
+    <div className="space-y-16 lg:space-y-12">
+      <div className="space-y-6 lg:space-y-5">
         <nav
           aria-label="Breadcrumb"
-          className="type-label text-muted-foreground"
+          className="type-label text-muted-foreground max-lg:wrap-anywhere"
         >
           <Link href="/shop" className="hover:text-primary">
             {shopping.shop}
@@ -100,39 +111,78 @@ export function ProductDetailView({
           / <span className="text-foreground">{product.name}</span>
         </nav>
 
-        {/* Cartelle asymmetric 2-column layout: stacked left gallery + sticky right info */}
-        <div className="grid gap-8 lg:grid-cols-[1.55fr_1fr] lg:gap-12">
-          {/* Vertical stacked image gallery */}
-          <div className="order-2 space-y-2 lg:order-1">
-            {galleryImages.length > 0 ? (
-              galleryImages.map((img) => (
-                <div
-                  key={img.id}
-                  className="aspect-[3/4] w-full overflow-hidden border border-border bg-muted"
-                >
-                  <CatalogueImage
-                    key={img.secureUrl}
-                    src={img.secureUrl}
-                    alt={img.altText ?? product.name}
-                    fallback={productLabels.noImageAvailable}
-                    className="h-full w-full object-cover object-top"
-                  />
+        <div className="product-detail-layout">
+          <div className="relative min-w-0">
+            <div
+              role={multipleImages ? "region" : undefined}
+              aria-label={multipleImages ? productLabels.gallery : undefined}
+              tabIndex={multipleImages ? 0 : undefined}
+              onScroll={multipleImages ? (event) => {
+                const { scrollLeft, clientWidth } = event.currentTarget;
+                if (clientWidth > 0) {
+                  setActiveImage(Math.max(0, Math.min(galleryImages.length - 1, Math.round(scrollLeft / clientWidth))));
+                }
+              } : undefined}
+              className={`max-lg:rounded-xl lg:space-y-2 ${multipleImages ? "max-lg:flex max-lg:snap-x max-lg:snap-mandatory max-lg:overflow-x-auto max-lg:[scrollbar-width:none]" : ""}`}
+            >
+              {galleryImages.length > 0 ? (
+                galleryImages.map((img, index) => (
+                  <div
+                    key={img.id}
+                    className="aspect-square w-full overflow-hidden border border-border bg-card max-lg:max-h-[min(65svh,480px)] max-lg:shrink-0 max-lg:snap-start lg:rounded-(--radius-card)"
+                  >
+                    <CatalogueImage
+                      key={img.secureUrl}
+                      src={img.secureUrl}
+                      alt={img.altText ?? product.name}
+                      fallback={productLabels.noImageAvailable}
+                      loading={index > 0 ? "lazy" : undefined}
+                      className="h-full w-full object-contain p-2"
+                    />
+                  </div>
+                ))
+              ) : (
+                <div className="flex aspect-square w-full items-center justify-center border border-border bg-muted text-sm text-muted-foreground max-lg:max-h-[min(65svh,480px)] lg:rounded-(--radius-card) lg:bg-card">
+                  {productLabels.noImageAvailable}
                 </div>
-              ))
-            ) : (
-              <div className="flex aspect-square w-full items-center justify-center border border-border bg-muted text-sm text-muted-foreground">
-                {productLabels.noImageAvailable}
-              </div>
+              )}
+            </div>
+            {percentOff > 0 && (
+              <span className="pointer-events-none absolute top-2 left-2 rounded-md bg-accent px-2.5 py-1 text-xs font-semibold text-primary">
+                {catalogue.discountPercent.replace("{percent}", String(percentOff))}
+              </span>
+            )}
+            <div className="absolute top-2 right-2 z-10 flex max-w-[calc(100%-1rem)] flex-col items-end gap-1">
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                onClick={handleShare}
+                aria-label={productLabels.shareProduct}
+                className="rounded-lg bg-card text-primary"
+              >
+                <Share2 aria-hidden="true" />
+              </Button>
+              <span aria-live="polite" className={shareFeedback ? "rounded-md bg-card px-2 py-1 text-xs text-foreground" : "sr-only"}>
+                {shareFeedback}
+              </span>
+            </div>
+            {multipleImages && (
+              <span role="status" className="pointer-events-none absolute right-2 bottom-2 rounded-full bg-background/95 px-2.5 py-1 text-xs font-medium text-foreground tabular-nums lg:hidden">
+                <span aria-hidden="true">{activeImage + 1}/{galleryImages.length}</span>
+                <span className="sr-only">
+                  {productLabels.imagePosition.replace("{current}", String(activeImage + 1)).replace("{total}", String(galleryImages.length))}
+                </span>
+              </span>
             )}
           </div>
 
-          {/* Sticky right product info column */}
-          <div className="order-1 space-y-6 self-start lg:sticky lg:top-28 lg:order-2">
+          <div className="min-w-0 space-y-6 self-start lg:sticky lg:top-28 lg:space-y-4">
             <div className="space-y-2">
-              <p className="type-label font-medium text-primary">
+              <p className="text-[13px] leading-[1.4] font-medium text-muted-foreground lg:text-[14px]">
                 {product.categoryName}
               </p>
-              <h1 className="type-h3 font-medium tracking-tight text-foreground">
+              <h1 className="text-[clamp(1.375rem,1.125rem_+_1.4vw,1.75rem)] leading-[1.2] font-semibold tracking-tight wrap-anywhere text-foreground lg:text-[28px] xl:text-[32px]">
                 {product.name}
               </h1>
               {product.brand ? (
@@ -147,14 +197,15 @@ export function ProductDetailView({
               basePrice={selectedVariant.basePrice}
               originalPrice={selectedVariant.originalPrice}
               discountName={selectedVariant.discountName}
+              showDiscountPercent={false}
+              savingsLabel={productLabels.saveAmount}
             />
 
-            <StockIndicator
-              availableStock={selectedVariant.availableStock}
-              lowStockThreshold={selectedVariant.lowStockThreshold}
-              isExpired={selectedVariant.isExpired}
-              sellingUnit={selectedVariant.sellingUnit}
-            />
+            {isLowStock && (
+              <p className="text-sm font-medium text-warning">
+                {catalogue.lowStock.replace("{count}", String(selectedVariant.availableStock))}
+              </p>
+            )}
 
             {product.variants.length > 1 ? (
               <div className="space-y-2">
@@ -174,7 +225,7 @@ export function ProductDetailView({
                       className={`min-h-11 border px-4 text-sm font-medium transition-colors ${
                         variant.id === selectedVariant.id
                           ? "border-primary bg-accent text-primary"
-                          : "border-border bg-white text-foreground hover:border-primary"
+                          : "border-border bg-card text-foreground hover:border-primary"
                       }`}
                     >
                       {variant.name}
@@ -184,11 +235,11 @@ export function ProductDetailView({
               </div>
             ) : null}
 
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2 lg:flex-nowrap">
               <div
                 role="group"
                 aria-label="Quantity"
-                className="inline-flex min-h-11 items-center border border-border bg-white text-sm font-medium text-foreground"
+                className="inline-flex min-h-11 items-center border border-border bg-card text-sm font-medium text-foreground lg:h-12 lg:shrink-0 lg:rounded-(--radius-control)"
               >
                 <span className="pl-3 pr-1 text-xs uppercase text-muted-foreground">
                   {productLabels.qty}
@@ -198,7 +249,7 @@ export function ProductDetailView({
                   aria-label="Decrease quantity"
                   onClick={() => setQuantity((q) => Math.max(1, q - 1))}
                   disabled={!selectedVariant.isAvailable || quantity <= 1}
-                  className="inline-flex min-h-11 min-w-9 items-center justify-center text-foreground transition-colors hover:bg-muted disabled:opacity-40"
+                  className="inline-flex min-h-11 min-w-9 items-center justify-center text-foreground transition-colors hover:bg-muted disabled:opacity-40 lg:h-full lg:min-w-11"
                 >
                   <Minus className="size-3.5" aria-hidden="true" />
                 </button>
@@ -214,14 +265,14 @@ export function ProductDetailView({
                     )
                   }
                   disabled={!selectedVariant.isAvailable}
-                  className="w-10 bg-transparent text-center text-sm tabular-nums outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                  className="w-10 bg-transparent text-center text-sm tabular-nums outline-none [appearance:textfield] lg:h-full [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
                 />
                 <button
                   type="button"
                   aria-label="Increase quantity"
                   onClick={() => setQuantity((q) => Math.min(maxQuantity, q + 1))}
                   disabled={!selectedVariant.isAvailable || quantity >= maxQuantity}
-                  className="inline-flex min-h-11 min-w-9 items-center justify-center text-foreground transition-colors hover:bg-muted disabled:opacity-40"
+                  className="inline-flex min-h-11 min-w-9 items-center justify-center text-foreground transition-colors hover:bg-muted disabled:opacity-40 lg:h-full lg:min-w-11"
                 >
                   <Plus className="size-3.5" aria-hidden="true" />
                 </button>
@@ -231,20 +282,10 @@ export function ProductDetailView({
                 type="button"
                 disabled={!hydrated || !selectedVariant.isAvailable}
                 onClick={handleAddToCart}
-                className="flex-1"
+                className="min-w-0 whitespace-normal max-lg:flex-1 max-lg:px-2 lg:h-12 lg:min-w-44 lg:rounded-(--radius-control)"
               >
                 <ShoppingBag className="size-4" />
                 {selectedVariant.isAvailable ? catalogue.addToCart : catalogue.soldOut}
-              </Button>
-
-              <Button
-                type="button"
-                variant="outline"
-                size="icon"
-                onClick={handleShare}
-                aria-label={productLabels.shareProduct}
-              >
-                <Share2 className="size-4" />
               </Button>
             </div>
 
@@ -254,14 +295,14 @@ export function ProductDetailView({
 
             {/* Cartelle collapsible accordion rows */}
             <div className="divide-y divide-border border-y border-border">
-              {product.description ? (
+              {description ? (
                 <details open className="group py-3">
                   <summary className="flex cursor-pointer list-none items-center justify-between text-sm font-medium text-foreground">
                     <span>{productLabels.productDetails}</span>
                     <ChevronDown className="size-4 transition-transform group-open:rotate-180" />
                   </summary>
-                  <p className="type-body-s mt-2 whitespace-pre-line text-muted-foreground">
-                    {product.description}
+                  <p className="mt-2 text-[length:var(--text-base)] leading-relaxed wrap-anywhere whitespace-pre-line text-muted-foreground">
+                    {description}
                   </p>
                 </details>
               ) : null}
@@ -276,7 +317,7 @@ export function ProductDetailView({
                     {product.comparisons.map((comp) => (
                       <div
                         key={comp.id}
-                        className="flex items-center justify-between border border-border bg-white px-3 py-2 text-xs"
+                        className="flex items-center justify-between border border-border bg-card px-3 py-2 text-xs"
                       >
                         <div>
                           <p className="font-medium text-foreground">
@@ -291,7 +332,7 @@ export function ProductDetailView({
                             ₹{comp.competitorPrice}
                           </p>
                           {comp.productSavings > 0 ? (
-                            <p className="font-medium text-emerald-700">
+                            <p className="font-medium text-success-text">
                               Save ₹{comp.productSavings}
                             </p>
                           ) : null}
@@ -317,27 +358,7 @@ export function ProductDetailView({
         </div>
       </div>
 
-      {/* Cartelle "Browse more" 3-column related products */}
-      {relatedProducts.length > 0 ? (
-        <section className="space-y-6 border-t border-border pt-10">
-          <div className="flex items-end justify-between">
-            <h2 className="type-h2 font-bold tracking-tight text-foreground">
-              Browse more
-            </h2>
-            <Link
-              href="/shop"
-              className="type-label font-medium uppercase tracking-wider text-primary hover:underline"
-            >
-              View more
-            </Link>
-          </div>
-          <div className="grid grid-cols-2 gap-x-3 gap-y-8 md:gap-x-4 lg:grid-cols-3 lg:gap-x-6">
-            {relatedProducts.map((item) => (
-              <ProductCard key={item.id} product={item} />
-            ))}
-          </div>
-        </section>
-      ) : null}
+      {children}
     </div>
   );
 }

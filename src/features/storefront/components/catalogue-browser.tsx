@@ -29,7 +29,8 @@ export function CatalogueBrowser({
   title,
   subtitle,
 }: CatalogueBrowserProps) {
-  const { shopping, catalogue } = getDictionary(useLocale());
+  const locale = useLocale();
+  const { shopping, catalogue } = getDictionary(locale);
   const router = useRouter();
   const searchParams = useSearchParams();
   const [search, setSearch] = useState(searchParams.get("search") ?? "");
@@ -60,11 +61,39 @@ export function CatalogueBrowser({
     updateFilters({ search: search.trim() || null });
   }
 
+  function renderCollectionFilters(groupName: string) {
+    const options = [
+      { slug: "", name: shopping.allCollections },
+      ...categories.map(({ slug, name }) => ({
+        slug,
+        name: shopping.categoryNames[slug as keyof typeof shopping.categoryNames] ?? name,
+      })),
+    ];
+
+    return (
+      <div className="space-y-1.5">
+        <p className="type-label font-medium text-foreground">{shopping.collections}</p>
+        {options.map(({ slug, name }) => (
+          <label key={slug} className="flex cursor-pointer items-center gap-2.5 py-0.5 text-sm text-foreground">
+            <input
+              type="radio"
+              name={groupName}
+              checked={activeCategory === slug}
+              onChange={() => updateFilters({ category: slug || null })}
+              className="size-4 shrink-0 accent-primary"
+            />
+            <span className="wrap-anywhere">{name}</span>
+          </label>
+        ))}
+      </div>
+    );
+  }
+
   return (
-    <section id="catalogue" className="space-y-3 md:space-y-12">
+    <section id="catalogue" className="space-y-3 lg:space-y-6">
       {title || subtitle ? (
-        <div className="md:grid md:grid-cols-[200px_1fr] md:gap-10 lg:grid-cols-[228px_1fr]">
-          <div className="hidden md:block" />
+        <div className="shop-layout">
+          <div className="hidden lg:block" />
           <div className="space-y-2">
             {title ? (
               <h1 className="type-h1 font-medium tracking-tight text-foreground">
@@ -80,15 +109,13 @@ export function CatalogueBrowser({
         </div>
       ) : null}
 
-      {/* Cartelle 2-column Shop layout: left vertical sidebar (md/lg) + product grid */}
-      <div className="grid gap-3 md:grid-cols-[200px_1fr] md:gap-10 lg:grid-cols-[228px_1fr]">
-        {/* Mobile Filter Controls (<768px): Dropdown + compact checkboxes */}
-        <div className="grid grid-cols-2 items-start gap-2 md:hidden">
+      <div className="shop-layout">
+        <div className="grid grid-cols-2 items-start gap-2 lg:hidden">
           <select
               value={activeSort}
               onChange={(e) => updateFilters({ sort: e.target.value })}
               aria-label={shopping.sort}
-              className="min-h-11 min-w-0 rounded-md border border-border bg-white px-2 text-xs font-medium text-foreground"
+              className="min-h-11 min-w-0 rounded-md border border-border bg-card px-2 text-xs font-medium text-foreground"
             >
               <option value="featured">{shopping.featured}</option>
               <option value="price_asc">{shopping.priceLow}</option>
@@ -98,6 +125,9 @@ export function CatalogueBrowser({
           <details className="min-w-0">
             <summary className="flex min-h-11 cursor-pointer items-center justify-center rounded-md border border-border bg-card px-2 text-center text-xs font-medium">{shopping.filters}</summary>
             <div className="space-y-1 rounded-md border border-border bg-card px-2">
+            <div className="hidden border-b border-border py-2 sm:block">
+              {renderCollectionFilters("tablet-collection-filter")}
+            </div>
             <label className="flex min-h-11 items-center gap-2 text-xs font-medium text-foreground">
               <input
                 type="checkbox"
@@ -135,50 +165,18 @@ export function CatalogueBrowser({
           </details>
         </div>
 
-        {/* Desktop & Tablet Left Vertical Sidebar (md/lg) */}
         <aside
           aria-label="Shop filters"
-          className="hidden space-y-5 self-start md:block"
+          className="hidden space-y-4 self-start lg:block"
         >
           <form onSubmit={handleSearchSubmit} className="space-y-2">
             <label htmlFor="catalogue-search" className="type-label block font-medium text-foreground">{shopping.searchByProduct}</label>
             <input id="catalogue-search" type="search" value={search} onChange={(event) => setSearch(event.target.value)}
-              placeholder={shopping.searchShort} className="min-h-10 w-full border border-border bg-white px-3 text-sm outline-none focus:border-primary" />
+              placeholder={shopping.searchShort} className="min-h-10 w-full border border-border bg-card px-3 text-sm outline-none focus:border-primary" />
           </form>
           <hr className="border-border" />
 
-          <div className="space-y-2.5">
-            <p className="type-label font-medium text-foreground">
-              {shopping.collections}
-            </p>
-            <div className="space-y-1.5">
-              <label className="flex cursor-pointer items-center gap-2.5 py-0.5 text-sm text-foreground">
-                <input
-                  type="radio"
-                  name="collection-filter"
-                  checked={!activeCategory}
-                  onChange={() => updateFilters({ category: null })}
-                  className="size-4 accent-primary"
-                />
-                <span>{shopping.allCollections}</span>
-              </label>
-              {categories.map((cat) => (
-                <label
-                  key={cat.id}
-                  className="flex cursor-pointer items-center gap-2.5 py-0.5 text-sm text-foreground"
-                >
-                  <input
-                    type="radio"
-                    name="collection-filter"
-                    checked={activeCategory === cat.slug}
-                    onChange={() => updateFilters({ category: cat.slug })}
-                    className="size-4 accent-primary"
-                  />
-                  <span>{shopping.categoryNames[cat.slug as keyof typeof shopping.categoryNames] ?? cat.name}</span>
-                </label>
-              ))}
-            </div>
-          </div>
+          {renderCollectionFilters("collection-filter")}
 
           <hr className="border-border" />
 
@@ -231,7 +229,7 @@ export function CatalogueBrowser({
               id="shop-sort-sidebar"
               value={activeSort}
               onChange={(e) => updateFilters({ sort: e.target.value })}
-              className="min-h-10 w-full border border-border bg-white px-3 text-sm"
+              className="min-h-10 w-full border border-border bg-card px-3 text-sm"
             >
               <option value="featured">{shopping.featured}</option>
               <option value="price_asc">{shopping.priceLow}</option>
@@ -242,10 +240,11 @@ export function CatalogueBrowser({
         </aside>
 
         {/* Product Grid Column */}
-        <div className="min-w-0 space-y-3 md:space-y-8">
+        <div className="min-w-0 space-y-3 lg:space-y-4">
           <div className="flex items-center justify-between text-xs text-muted-foreground">
             <span>
-              Showing {items.length} of {total} products
+              {(total === 1 ? catalogue.productCountOne : catalogue.productCountMany)
+                .replace("{count}", total.toLocaleString(locale === "te" ? "te-IN" : "en-IN"))}
             </span>
             {activeCategory || search || inStockOnly || featuredOnly || bestDealOnly ? (
               <button
@@ -273,8 +272,7 @@ export function CatalogueBrowser({
               }
             />
           ) : (
-            /* Cartelle 3-col desktop, 2-col tablet & mobile */
-            <div className="grid grid-cols-2 gap-2.5 md:gap-x-3 md:gap-y-10 lg:grid-cols-3 lg:gap-x-4">
+            <div className="shop-product-grid">
               {items.map((product, index) => (
                 <ProductCard key={product.id} product={product} eagerImage={index === 0} />
               ))}

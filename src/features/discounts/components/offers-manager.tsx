@@ -117,7 +117,7 @@ export function OffersManager({
               onChange={(e) => setDiscName(e.target.value)}
               placeholder="Store-wide offer name"
               required
-              className="min-h-11 rounded-lg border border-border bg-white px-3 text-sm"
+              className="min-h-11 rounded-lg border border-border bg-card px-3 text-sm"
             />
             <select
               value={discType}
@@ -126,7 +126,7 @@ export function OffersManager({
                   e.target.value as "percentage" | "fixed_amount" | "fixed_price",
                 )
               }
-              className="min-h-11 rounded-lg border border-border bg-white px-3 text-sm"
+              className="min-h-11 rounded-lg border border-border bg-card px-3 text-sm"
             >
               <option value="percentage">Percentage (%)</option>
               <option value="fixed_amount">Fixed Amount (₹ off)</option>
@@ -138,21 +138,21 @@ export function OffersManager({
               value={discValue}
               onChange={(e) => setDiscValue(e.target.value)}
               required
-              className="min-h-11 rounded-lg border border-border bg-white px-3 text-sm"
+              className="min-h-11 rounded-lg border border-border bg-card px-3 text-sm"
             />
             <input
               type="datetime-local"
               value={discStarts}
               onChange={(e) => setDiscStarts(e.target.value)}
               required
-              className="min-h-11 rounded-lg border border-border bg-white px-3 text-sm"
+              className="min-h-11 rounded-lg border border-border bg-card px-3 text-sm"
             />
             <input
               type="datetime-local"
               value={discEnds}
               onChange={(e) => setDiscEnds(e.target.value)}
               required
-              className="min-h-11 rounded-lg border border-border bg-white px-3 text-sm"
+              className="min-h-11 rounded-lg border border-border bg-card px-3 text-sm"
             />
             <Button type="submit">Create Store Discount</Button>
           </form>

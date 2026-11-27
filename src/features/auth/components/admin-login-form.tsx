@@ -42,7 +42,7 @@ export function AdminLoginForm() {
           required
           autoComplete="email"
           placeholder="admin@example.com"
-          className="min-h-11 w-full rounded-lg border border-border bg-white px-3 py-2 text-sm text-foreground outline-none transition-colors focus:border-primary focus:ring-2 focus:ring-primary/20"
+          className="min-h-11 w-full rounded-lg border border-border bg-card px-3 py-2 text-sm text-foreground outline-none transition-colors focus:border-primary focus:ring-2 focus:ring-primary/20"
         />
       </div>
 
@@ -61,7 +61,7 @@ export function AdminLoginForm() {
             required
             minLength={8}
             autoComplete="current-password"
-            className="min-h-11 w-full rounded-lg border border-border bg-white py-2 pr-12 pl-3 text-sm text-foreground outline-none transition-colors focus:border-primary focus:ring-2 focus:ring-primary/20 [&::-ms-reveal]:hidden"
+            className="min-h-11 w-full rounded-lg border border-border bg-card py-2 pr-12 pl-3 text-sm text-foreground outline-none transition-colors focus:border-primary focus:ring-2 focus:ring-primary/20 [&::-ms-reveal]:hidden"
           />
           <Button
             type="button"

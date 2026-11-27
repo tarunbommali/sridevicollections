@@ -40,7 +40,7 @@ it("shows a variant thumbnail and server-calculated prices, offer, and savings w
   const fixtures = {
     product_variants: [{ id: "variant", product_id: "product", sku: "SKU-1", name: "Standard",
       original_price: 150, selling_price: 100, stock_quantity: 10, is_active: true }],
-    products: [{ id: "product", name: "Flower Bouquet", category_id: "category", type: "standard" }],
+    products: [{ id: "product", name: "Flower Bouquet", slug: "flower-bouquet", category_id: "category", type: "standard" }],
     product_images: [
       { product_id: "product", variant_id: null, secure_url: productImage },
       { product_id: "product", variant_id: "variant", secure_url: image },
@@ -63,6 +63,7 @@ it("shows a variant thumbnail and server-calculated prices, offer, and savings w
   const items = [{ variantId: "variant", quantity: 2 }];
   const data = await validateCartOnServer({ items, couponCode: "SAVE10", fulfillment: "pickup" });
   expect(data.lineDetails[0]).toMatchObject({
+    productSlug: "flower-bouquet",
     thumbnailUrl: image, originalUnitPrice: 150, sellingUnitPrice: 100, effectiveUnitPrice: 90,
     discountPercent: 40, savingsAmount: 120, lineTotal: 170,
   });
@@ -71,11 +72,15 @@ it("shows a variant thumbnail and server-calculated prices, offer, and savings w
 
   vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ success: true, data })));
   localStorage.setItem(CART_STORAGE_KEY, JSON.stringify({
-    items: items.map((item) => ({ ...item, productId: "product" })),
+    items,
     couponCode: "SAVE10",
   }));
   const { container } = render(<CartProvider><CartView /></CartProvider>);
   expect(await screen.findByText("Selling price ₹100 each")).toBeVisible();
+  const productLink = screen.getByRole("link", { name: "Flower Bouquet" });
+  expect(productLink).toHaveAttribute("href", "/products/flower-bouquet");
+  expect(productLink).toContainElement(container.querySelector("img"));
+  expect(productLink).not.toContainElement(screen.getByRole("button", { name: "Increase quantity of Flower Bouquet" }));
   expect(screen.getByText("₹150").tagName).toBe("S");
   expect(screen.getByText("Offer price ₹90 each")).toBeVisible();
   expect(screen.getByText("Save ₹120 · 40% off")).toBeVisible();

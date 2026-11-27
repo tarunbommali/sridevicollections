@@ -1,41 +1,49 @@
 # API design
-All public and admin endpoints use /api/v1. JSON success: {success:true,data:{}}; error: {success:false,error:{code,message}}. Zod validation; admin auth and active profile on every protected request; no raw stack traces.
-| Method | Path (relative to /api/v1) |
+
+Routes are under `/api/v1`. JSON responses use `{ success: true, data }` or `{ success: false, error: { code, message } }`. File downloads use their own content types. Protected admin routes verify both the authenticated user and active admin membership. Responses that contain admin or checkout data use `no-store`.
+
+## Route inventory
+
+| Method | Path relative to `/api/v1` |
 |---|---|
-| GET | /products, /products/:slug, /categories, /offers, /delivery-areas, /store |
-| GET | /search-suggestions |
-| POST | /cart/validate, /checkout/whatsapp |
-| GET POST | /admin/products, /admin/categories, /admin/discounts, /admin/coupons, /admin/delivery-areas, /admin/revenue |
-| GET PATCH | /admin/products/:id, /admin/settings |
-| PATCH | /admin/products/:id/status |
-| POST | /admin/products/bulk-action, /admin/products/:id/variants |
-| PATCH DELETE | /admin/variants/:id, /admin/categories/:id, /admin/discounts/:id, /admin/coupons/:id, /admin/delivery-areas/:id, /admin/revenue/:id |
-| GET PUT | /admin/combos/:id/components |
-| GET | /admin/inventory, /admin/inventory/movements, /admin/dashboard |
-| POST | /admin/inventory/adjust |
-| GET POST | /admin/products/:id/comparisons |
-| PATCH DELETE | /admin/comparisons/:id |
-| POST | /admin/images/signature, /admin/products/:id/images |
-| PATCH DELETE | /admin/images/:id |
-| PATCH | /admin/products/:id/images/reorder |
-| GET POST DELETE | /admin/settings/payment-qr (signed upload protocol to be finalized) |
-| GET | /admin/import/template, /admin/export/products, /admin/export/stock-movements |
-| GET | /announcement |
-| POST, DELETE | /admin/announcements |
-| POST | /admin/import/preview, /admin/import/commit |
-Catalogue query: search, category, minPrice, maxPrice, inStock, featured, bestDeal, sort, page, limit (20 default proposed). Cart request: items [{variantId,quantity}], couponCode, fulfillment, areaId. Checkout adds phone, optional name, address for delivery, optional landmark/notes, language and acknowledged pricing snapshot. Response includes validated pricing, issues or message, whatsappUrl and requiresStoreConfirmation. Never trust client price. Errors: 400 validation, 401 unauthenticated, 403 forbidden, 404 missing, 409 conflict, 429 rate limit, 502 upstream failure. Admin and checkout no-store.
+| GET | `/health`, `/products`, `/products/:slug`, `/categories`, `/offers`, `/delivery-areas`, `/store`, `/announcement`, `/search-suggestions` |
+| POST | `/cart/validate`, `/checkout/whatsapp` |
+| GET | `/admin/me`, `/admin/dashboard`, `/admin/inventory`, `/admin/inventory/movements` |
+| GET, POST | `/admin/products`, `/admin/categories`, `/admin/discounts`, `/admin/coupons`, `/admin/delivery-areas`, `/admin/revenue` |
+| GET, PATCH | `/admin/products/:id`, `/admin/settings` |
+| PATCH | `/admin/products/:id/status`, `/admin/products/:id/images/reorder` |
+| POST | `/admin/products/bulk-action`, `/admin/products/:id/variants`, `/admin/inventory/adjust`, `/admin/images/signature` |
+| PATCH, DELETE | `/admin/variants/:id`, `/admin/categories/:id`, `/admin/discounts/:id`, `/admin/coupons/:id`, `/admin/delivery-areas/:id`, `/admin/revenue/:id`, `/admin/comparisons/:id`, `/admin/images/:id` |
+| GET, PUT | `/admin/combos/:id/components` |
+| GET, POST | `/admin/products/:id/comparisons`, `/admin/products/:id/images` |
+| GET, POST, DELETE | `/admin/settings/payment-qr` |
+| GET | `/admin/import/template`, `/admin/export/products`, `/admin/export/stock-movements` |
+| POST | `/admin/import/preview`, `/admin/import/commit` |
+| POST, DELETE | `/admin/announcements` |
+| POST | `/cron/cleanup-images` |
 
-Stock adjustments accept `operationId`, `variantId`, and optional `notes`. Existing delta requests use `reason`, signed `quantityChange`, and optional `isComboSale`. Counted requests use `mode: "count"`, `quantity`, and `expectedQuantity`. Send `expectedQuantity: null` for opening stock. A changed stock count or conflicting idempotency key returns 409. Variant history accepts `variantId`, `limit`, and `offset`.
+## Catalogue and announcements
 
-Cart validation includes a public thumbnail, original and selling unit prices, the effective offer price, and savings for each item. Cart-wide savings include any applied coupon. Display savings leave the checkout total calculation unchanged.
+- Catalogue parameters are `search`, `category`, `minPrice`, `maxPrice`, `inStock`, `featured`, `bestDeal`, `sort`, `page` and `limit`. Sort values are `featured`, `price_asc`, `price_desc` and `newest`. Page defaults to 1 and limit to 20, with a maximum of 50.
+- Search suggestions require trimmed `search` text of 2–120 characters. They return up to five published, priced products as `items` with `id`, `slug` and `name`, matching name, brand, SKU or category text.
+- The public announcement route returns `{ announcement }`, with `null` outside a live schedule. It returns a linked coupon code only while the coupon is active and public. Admin create and update accept `{ id?, announcement }`. Delete takes `id` in the query. Dates use ISO timestamps. An optional CTA uses a storefront-relative path. A countdown requires an end time.
 
-Search suggestions accept a trimmed `search` parameter of 2–120 characters and return up to five published, priced products as `items` with `id`, `slug`, and `name`. Matching uses the same name, brand, SKU, and category text as the catalogue.
+## Cart and WhatsApp checkout
 
-## Bulk product spreadsheets
+Send `items` as `{ variantId, quantity }` records with UUID variant IDs, 1–999 units per line and up to 50 lines. `couponCode` and `areaId` may be null. `fulfillment` defaults to `pickup`. Delivery requests use the selected area UUID.
 
-Download the Excel template at `GET /api/v1/admin/import/template`. Send a `file` field as multipart form data to preview an Excel or CSV import of up to 500 data rows. The preview returns row results, product counts, and an `operationId`. Send the same file, `operationId`, and `confirmed=true` to commit. Review any row errors returned by commit before trying again. A failed validation saves no changes. Retrying a confirmed request with the same ID and payload returns the original result.
+Validation returns `pricing`, `totalSavings`, `delivery`, `grandTotal`, `orderingEnabled`, `issues` and `lineDetails`. Lines include the public product slug, thumbnail, reference and selling unit prices, effective offer price, discount percentage and savings. Savings display uses the pricing result.
 
-Use `GET /api/v1/admin/export/products?format=csv` (the default) or `?format=xlsx`. Both exports use the template columns and include draft products.
+Checkout adds `phone`, optional `name`, `address`, `landmark`, `notes`, `language` and `acknowledgedTotal`. Phone input must contain at least 10 digits. Delivery requires an address. Supported message languages are `en` and `te`. The server recalculates the cart before returning the draft. Validation issues or a changed acknowledged total set `requiresReview` and return null `message` and `whatsappUrl`. A changed total carries `reviewReason: "total_changed"`. A usable draft includes `message`, `whatsappUrl` and `requiresStoreConfirmation: true`.
 
-## Status and contract
-Planning specification, not implemented software. User-approved business scope takes precedence. Technical defaults in this consolidated edition are proposals: 20 products/page, 50 cart lines, 500 import rows, React Context + useReducer, ExcelJS + PapaParse, versioned /api/v1 routes, Supabase publishable key. Confirm these before coding. Never invent inventory, prices, contact details or delivery fees.
+Both routes rate-limit by IP and endpoint within each application instance. Cart validation allows 60 requests per minute and WhatsApp checkout allows 20. Rate-limit responses include `Retry-After`.
+
+## Inventory, media and spreadsheets
+
+Stock adjustments accept `operationId`, `variantId` and optional `notes`. Delta requests use `reason`, signed `quantityChange` and optional `isComboSale`. Counted requests use `mode: "count"`, `quantity` and `expectedQuantity`. Send `expectedQuantity: null` for opening stock. Changed counts and conflicting operation retries return 409. Stock history supports `variantId`, `limit` and `offset`.
+
+Image uploads use a signed session followed by server verification. For payment QR, request an upload signature with `purpose: "payment_qr"`, upload to Cloudinary’s authenticated delivery type, and send `publicId` and `assetId` to the protected QR endpoint. The cleanup endpoint accepts `Authorization: Bearer <CRON_SECRET>`. See [image management](IMAGE_MANAGEMENT.md) for flow and operational requirements.
+
+Download the Excel template from `GET /api/v1/admin/import/template`. Preview takes multipart `file` for one CSV or XLSX file up to 10 MiB and 500 data rows. The response includes row outcomes, counts and an `operationId`. Commit sends the same file with `operationId` and `confirmed=true`. Review row errors before retrying. Validation failures save no changes, and a confirmed retry with the same ID and payload returns the original result.
+
+`GET /api/v1/admin/export/products?format=csv` is the default export. Use `?format=xlsx` for Excel. Both use the template columns and include draft products.

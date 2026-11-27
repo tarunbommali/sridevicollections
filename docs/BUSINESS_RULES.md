@@ -1,14 +1,15 @@
 # Business rules
+
 | ID | Rule |
 |---|---|
 | BR01 | Auto SKU; variants have independent price, stock and selling unit. Active variant names must be unique within each product after trimming and case normalization. |
 | BR02 | Unknown stock is null, never zero; do not publish until verified. |
 | BR03 | Sold-out products remain visible at bottom and cannot be ordered. |
-| BR04 | Low-stock default 3; applicable expiry required; expired products blocked. |
+| BR04 | Low-stock threshold defaults to 3 and can vary by variant. Product details show the count only for an available variant at or below its threshold. Applicable expiry is required and expired products are blocked. |
 | BR05 | Archive products and restore them to draft. Removing a variant deactivates it and preserves inventory history. Unpublish before removing the last active variant. |
 | BR06 | Stock adjustments are manual, atomic, idempotent and audited. |
 | BR07 | Combo capacity is minimum floor(component stock / required quantity); aggregate shared demand across cart; no nested combos. |
-| BR08 | Automatic discount priority product > category > store; no stacking; same priority lowest effective price proposed. |
+| BR08 | Automatic discount priority product > category > store; no stacking; within the same priority, the lowest effective price applies. |
 | BR09 | Apply one case-insensitive coupon after automatic discounts. Evaluate the coupon minimum against the items subtotal after automatic discounts. Apply the coupon only to eligible items and enforce its optional maximum discount. |
 | BR10 | Whole rupees; clamp discount to eligible amount; deterministic rounding and fixed coupon allocation. Admins maintain optional MRP and selling price separately per variant. Display whole percentages rounded down against the higher of MRP and regular selling price. |
 | BR11 | Delivery minimum and free threshold use subtotal after all discounts, excluding delivery. Pickup no fee/minimum. |
@@ -26,14 +27,19 @@
 | BR23 | Ordering toggle blocks checkout; sale expiration does not close store. |
 | BR24 | Store contact/address/hours displayed; only WhatsApp number editable among those identity fields. |
 | BR25 | Maximum four images, placeholders allowed; private QR excluded from public API. |
+
 ## Bulk product spreadsheet behavior
 
 Match products and variants by their respective SKUs and categories by existing names. Products with multiple variants can repeat their product SKU across rows. Each variant SKU can appear once. New products are drafts and existing products keep their status. Blank update cells preserve values, while blank prices and stock on new variants stay unknown. Rows that make no changes are skipped.
 
-`original_price` sets a new variant's starting selling price and updates an existing selling price when it was unknown or matched the previous original price. A separately set selling price remains in place. Published products must keep verified prices, stock, and applicable expiry dates. Stock changes are audited, including when unknown stock is first verified as zero. `image_filename` stores a reference on the variant for later image handling.
+`selling_price` sets the explicit selling price. When omitted, `original_price` can supply a new variant's starting selling price and update an existing selling price when it was unknown or matched the previous original price. A separately set selling price remains in place. Published products must keep verified prices, stock, and applicable expiry dates. Stock changes are audited, including when unknown stock is first verified as zero. `image_filename` stores a reference on the variant for later image handling.
 
 ## Worked example
-₹500 minus 20% product discount = ₹400; 10% coupon = ₹40; subtotal ₹360; eligible delivery ₹20; total ₹380. Example only. Combo with 20 scrunchies (2 required), 12 earrings (1), 5 boxes (1) has capacity 5.
 
-## Status and contract
-Planning specification, not implemented software. User-approved business scope takes precedence. Technical defaults in this consolidated edition are proposals: 20 products/page, 50 cart lines, 500 import rows, React Context + useReducer, ExcelJS + PapaParse, versioned /api/v1 routes, Supabase publishable key. Confirm these before coding. Never invent inventory, prices, contact details or delivery fees.
+For illustration, a ₹500 item with a 20% automatic discount costs ₹400. A further 10% coupon deducts ₹40, leaving a ₹360 items subtotal. Eligible delivery at ₹20 brings the total to ₹380. A combo requiring two scrunchies, one pair of earrings and one box has capacity 5 with 20 scrunchies, 12 pairs of earrings and 5 boxes.
+
+## Catalogue and promotion display
+
+Displayed savings use the current effective price and the higher of the regular selling price and valid MRP. Recommendations are for browsing. They exclude the current product and favor the same category before considering featured or other in-stock products. A promotional announcement can show a coupon code only while that coupon is active and public.
+
+Store-policy drafts remain subject to owner review. See [Product requirements](PRD.md) and [Release verification](TEST_CASES.md).

@@ -62,9 +62,9 @@ export function LanguageSwitcher() {
           ? "Switch language to Telugu"
           : "Switch language to English"
       }
-      className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-1.5 rounded-md px-1.5 text-xs font-medium text-foreground transition-colors focus-visible:outline-2 focus-visible:outline-primary md:rounded-none md:border md:border-border md:bg-white md:px-3 md:hover:border-primary"
+      className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-1.5 rounded-md px-1.5 text-[13px] font-medium text-foreground transition-colors focus-visible:outline-2 focus-visible:outline-primary md:rounded-none md:border md:border-border md:bg-card md:px-3 md:text-xs md:hover:border-primary"
     >
-      <Globe aria-hidden="true" className="size-[18px] text-primary md:size-3.5" />
+      <Globe aria-hidden="true" className="size-5 text-primary md:size-3.5" />
       <span className={locale === "en" ? "font-bold text-primary" : "hidden text-muted-foreground md:inline"}>
         EN
       </span>

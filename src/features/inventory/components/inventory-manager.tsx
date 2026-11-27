@@ -14,8 +14,8 @@ const stockOptions = {
   all: "All stock", in: "In stock", low: "Low stock", out: "Out of stock", unknown: "Unknown stock",
 };
 const stockColors = {
-  in: "bg-emerald-50 text-emerald-800", low: "bg-amber-50 text-amber-800",
-  out: "bg-red-50 text-red-800", unknown: "bg-muted text-muted-foreground",
+  in: "bg-success/10 text-success-text", low: "bg-warning/10 text-warning",
+  out: "bg-destructive/10 text-destructive", unknown: "bg-muted text-muted-foreground",
 };
 const expiryOptions = { all: "All expiry statuses", expiring_soon: "Expiring soon", expired: "Expired", none: "Not applicable" };
 const summary = [["all", "Total product variants"], ["low", "Low stock"], ["out", "Out of stock"], ["unknown", "Unknown stock"]] as const;
@@ -161,7 +161,7 @@ export function InventoryManager({ initialItems }: { initialItems: InventoryItem
             ? `Showing ${start + 1}–${start + visible.length} of ${matching.length} matching items`
             : "0 matching items"}
         </p>
-        {notice && <p role="status" className="rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-900">{notice}</p>}
+        {notice && <p role="status" className="rounded-md border border-success/35 bg-success/10 px-3 py-2 text-sm text-success-text">{notice}</p>}
         {error && <div className="flex flex-wrap items-center gap-2">
           <p role="alert" className="text-sm text-destructive">{error}</p>
           <Button type="button" variant="outline" size="sm" onClick={() => void refresh()}>Retry</Button>
@@ -208,7 +208,7 @@ export function InventoryManager({ initialItems }: { initialItems: InventoryItem
                       <td role="cell" className="col-span-2 mt-1 text-xs text-muted-foreground xl:mt-0">
                         <span className="xl:hidden">Expiry </span>{item.expiryDate ?? (item.requiresExpiry ? "Date not set" : "—")}
                         {item.expiryStatus === "expired" && <span className="ml-1 text-destructive">Expired</span>}
-                        {item.expiryStatus === "expiring_soon" && <span className="ml-1 text-amber-800">Expiring soon</span>}
+                        {item.expiryStatus === "expiring_soon" && <span className="ml-1 text-warning">Expiring soon</span>}
                       </td>
                       <td role="cell" className="col-span-2 min-w-0">
                         <div className="flex flex-wrap gap-x-2 xl:gap-x-1">

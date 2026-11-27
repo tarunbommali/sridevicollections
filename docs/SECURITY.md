@@ -1,10 +1,18 @@
 # Security
-Threats: unauthorized admin, exposed purchase costs/QR, manipulated price/stock, malicious uploads/spreadsheets, credential leakage, cross-origin mutations, abuse.
-## Controls
-Supabase email/password, public signup disabled, manually provision active profiles, verify active admin on each operation. Strong passwords and MFA recommended. RLS and least-privilege grants; safe public projections. Atomic stock RPC, immutable history and audit, idempotency. Zod validation; parameterized SQL; escape text; no arbitrary URL fetching. CSRF origin/token checks; secure session cookies; no-store admin/checkout. CSP report-only then enforce, HSTS, nosniff, frame deny, camera allowed, mic/geolocation denied.
-Signed upload sessions, verify assets, reject SVG; QR authenticated delivery. Audit QR/WhatsApp changes, recommend recent authentication. No customer data persisted or logged; redact WhatsApp URLs. Reject spreadsheet formulas/macros; neutralize export formula injection. Proposed limits: 10MB/500 rows, 50 cart lines, quantity 999; shared rate limiter (provider TBD). Never expose secrets in browser bundles.
-## Recovery
-Disable ordering on critical incident; revoke access, rotate secrets, review audit, restore and verify. Proposed RPO 24h/RTO 4h; test backups. Security acceptance: guest admin/API denied, non-admin and inactive denied, private fields hidden, price/coupon tampering rejected, concurrent stock safe, duplicate operations idempotent, QR protected, malicious files rejected, no PII logs, ordering toggle enforced.
 
-## Status and contract
-Planning specification, not implemented software. User-approved business scope takes precedence. Technical defaults in this consolidated edition are proposals: 20 products/page, 50 cart lines, 500 import rows, React Context + useReducer, ExcelJS + PapaParse, versioned /api/v1 routes, Supabase publishable key. Confirm these before coding. Never invent inventory, prices, contact details or delivery fees.
+## Application controls
+
+- Admin pages and APIs verify the Supabase user on the server and check active membership in `admin_profiles`. Guests are redirected from protected pages or receive an API 401. Authenticated users without an active admin profile receive an API 403.
+- Database grants, RLS and public projections restrict private data. Guest projections exclude purchase costs and payment QR fields. Stock adjustments and imports use atomic operations and record history. Protect production credentials and keep privileged keys out of public environment variables.
+- Routes validate data with Zod. Checkout recalculates prices, coupons, stock, expiry, combo demand and delivery. Session-backed admin and checkout responses use no-store controls. The cart-validation and checkout throttles are per application instance.
+- The application sets CSP, HSTS, nosniff, frame denial and a camera-only allowance among camera, microphone and geolocation. The configured CSP allows inline scripts and styles and allows script evaluation. Evaluate policy tightening separately with browser regression checks.
+- Images use signed upload sessions and server-side asset verification. SVG is excluded from admin uploads. The private QR uses authenticated Cloudinary delivery. Spreadsheet parsing rejects formula cells or formula-prefixed input, and exports neutralize formula injection.
+- The checkout message is prepared for the user to send on WhatsApp. The app stores local attempt snapshots and keeps the pending message only in the current tab’s session storage. That pending draft can contain customer contact and address details. Keep messages, click-to-chat URLs and secrets out of logs and screenshots.
+
+## Deployment checks
+
+Disable public signup in the target Supabase project and provision admin profiles manually. Verify RLS and restricted projections against a disposable database using actual guest, inactive and active admin roles. Confirm target cookie behavior, cross-origin protections, backup recovery and credential handling before release. If using a cleanup scheduler, verify it can access cleanup jobs through its configured database authorization as well as the bearer check.
+
+## Recovery
+
+Pause ordering when fulfillment or data integrity is at risk. Revoke affected access, rotate credentials, review audit history, and verify recovery before resuming. Test restores outside production and reconcile stock before restoring live data. Use the [deployment runbook](DEPLOYMENT.md) and [release test gates](TEST_CASES.md).

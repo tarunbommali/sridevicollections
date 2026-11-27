@@ -5,4 +5,4 @@ Implement incrementally using IMPLEMENTATION_PLAN. Write regression tests, run l
 Prefer simple, readable code and keep feature-specific logic close to its callers. Derive values from existing state when possible and share logic with multiple callers when the behavior is genuinely the same. Check framework conventions, deployment references, and external consumers before removing code or assets.
 
 ## Status and contract
-Planning specification, not implemented software. User-approved business scope takes precedence. Technical defaults in this consolidated edition are proposals: 20 products/page, 50 cart lines, 500 import rows, React Context + useReducer, ExcelJS + PapaParse, versioned /api/v1 routes, Supabase publishable key. Confirm these before coding. Never invent inventory, prices, contact details or delivery fees.
+The repository contains the implemented app. User-approved business scope takes precedence. Use the README and feature docs to distinguish current defaults from open release decisions. Confirm proposed changes to those defaults before coding. Never invent inventory, prices, contact details or delivery fees.

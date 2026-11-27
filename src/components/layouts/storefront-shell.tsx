@@ -1,10 +1,12 @@
 import { brand } from "@/lib/brand";
-import Image from "next/image";
+import Image, { getImageProps } from "next/image";
 import Link from "next/link";
-import { MapPin, MessageCircle } from "lucide-react";
+import { MapPin } from "lucide-react";
+import mainLogo from "../../../public/main-logo.png";
+import mobileLogo from "../../../public/main-logo-mobile.png";
 import { FooterStoreMap } from "./footer-store-map";
+import { StorefrontDesktopNav } from "./storefront-desktop-nav";
 import { MobileShoppingNav } from "@/features/storefront/components/mobile-shopping";
-import { CartIconCount } from "@/features/cart/components/cart-icon-count";
 import { LanguageSwitcher } from "@/components/shared/language-switcher";
 import { LocalizedText } from "@/components/shared/localized-text";
 import { SearchModal } from "@/components/shared/search-modal";
@@ -24,13 +26,15 @@ interface StorefrontShellProps {
   children: React.ReactNode;
 }
 
+const { props: mobileLogoProps } = getImageProps({ src: mobileLogo, alt: "", sizes: "36px" });
+
 function StorefrontWordmark() {
   return (
     <span className="storefront-wordmark inline-flex flex-col text-primary">
-      <span className="text-[1.625rem] font-semibold leading-none [font-variation-settings:'opsz'_12] md:text-3xl">
+      <span className="text-[28px] font-semibold leading-none [font-variation-settings:'opsz'_12] md:text-3xl">
         {brand.shortName.toUpperCase()}
       </span>
-      <span className="mt-1 flex justify-between text-[0.625rem] font-semibold leading-none [font-variation-settings:'opsz'_8] md:text-xs">
+      <span className="mt-1 text-[10px] font-semibold leading-none [font-variation-settings:'opsz'_8] max-md:whitespace-nowrap max-md:tracking-[3px] md:flex md:justify-between md:text-xs">
         {Array.from("COLLECTIONS", (letter, index) => (
           <span key={index}>{letter}</span>
         ))}
@@ -61,41 +65,18 @@ export function StorefrontShell({
   const mapDirectionsUrl = storefront.maps.directionsUrl || `https://www.google.com/maps/search/?api=1&query=${mapQuery}`;
 
   return (
-    <div className={`storefront min-h-screen bg-background [--mobile-nav-height:calc(3.5rem+1px+env(safe-area-inset-bottom))] ${showFooter ? "" : "pb-[var(--mobile-nav-height)] md:pb-0"}`}>
-      <header className="sticky top-0 z-20 border-b border-border bg-card/95 backdrop-blur">
-        <div className="mx-auto grid h-16 max-w-[1280px] grid-cols-[minmax(0,1fr)_auto] items-center gap-2 px-4 md:h-20 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] md:gap-4 md:px-10">
+    <div className={`storefront min-h-screen bg-background [--mobile-nav-height:calc(64px+env(safe-area-inset-bottom))] ${showFooter ? "" : "pb-[var(--mobile-nav-height)] md:pb-0"}`}>
+      <header className="sticky top-0 z-20 border-b border-border bg-card backdrop-blur">
+        <div className="storefront-container grid h-16 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 md:h-20 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] md:gap-4">
           <Link href="/" aria-label={brand.name + ", " + location} className="col-start-1 row-start-1 inline-flex min-h-11 w-max items-center gap-2 md:gap-3">
-            {/* Crop the transparent margins so the visible logo centers with the text. */}
-            <span className="relative h-[39px] w-[30px] shrink-0 overflow-hidden md:h-[50px] md:w-[38px]">
-              <Image src="/main-logo.png" alt="" width={56} height={56} className="absolute top-0 left-0 size-11 max-w-none -translate-x-[19.5%] -translate-y-[8.4%] md:size-14" />
-            </span>
+            <picture className="shrink-0">
+              <source media="(width < 48rem)" srcSet={mobileLogoProps.srcSet} sizes={mobileLogoProps.sizes} />
+              <Image src={mainLogo} alt="" sizes="56px" className="h-11 w-9 object-contain md:size-14" />
+            </picture>
             <StorefrontWordmark />
           </Link>
 
-          <nav
-            aria-label="Storefront navigation"
-            className="col-start-2 row-start-1 hidden items-center gap-5 md:flex lg:gap-7"
-          >
-            <Link
-              href="/"
-              className="type-nav font-medium text-foreground transition-colors hover:text-primary"
-            >
-              <LocalizedText section="nav" field="home" />
-            </Link>
-            <Link
-              href="/shop"
-              className="type-nav font-medium text-foreground transition-colors hover:text-primary"
-            >
-              <LocalizedText section="shopping" field="shop" />
-            </Link>
-            <Link
-              href="/cart"
-              className="type-nav inline-flex items-center gap-2 whitespace-nowrap pr-1 font-medium text-foreground transition-colors hover:text-primary"
-            >
-              <LocalizedText section="nav" field="cart" />
-              <CartIconCount />
-            </Link>
-          </nav>
+          <StorefrontDesktopNav />
 
           <div className="col-start-2 row-start-1 flex items-center gap-2 justify-self-end md:col-start-3">
             {mobileShopSearch === undefined && <MobileSearch />}
@@ -106,19 +87,19 @@ export function StorefrontShell({
         {mobileShopSearch !== undefined && <MobileSearch key={mobileShopSearch} initialQuery={mobileShopSearch} />}
       </header>
 
-      <main className="mx-auto w-full max-w-[1280px] px-4 py-4 md:px-10 md:py-8">
+      <main className="storefront-container py-4 md:py-8">
         {children}
       </main>
 
       {showFooter && (
         <footer
           id="contact"
-          className="mt-8 border-t border-border bg-card md:mt-16 pb-[var(--mobile-nav-height)] text-sm text-muted-foreground md:pb-0"
+          className="mt-8 border-t border-border bg-secondary md:mt-16 pb-[var(--mobile-nav-height)] text-sm text-muted-foreground md:pb-0"
         >
-          <div className="mx-auto grid max-w-[1280px] gap-6 px-4 py-6 md:grid-cols-12 md:gap-x-10 md:px-10 md:py-8">
+          <div className="storefront-container grid gap-6 py-6 md:grid-cols-12 md:gap-x-10 md:py-8">
             <div className="min-w-0 md:col-span-6">
               <section aria-labelledby="footer-store-heading" className="space-y-3 rounded-xl border border-border bg-background p-4">
-                <h2 id="footer-store-heading" className="text-xl font-semibold text-foreground">
+                <h2 id="footer-store-heading" className="text-[20px] font-semibold text-foreground md:text-xl">
                   <LocalizedText section="footer" field="visit" />
                 </h2>
                 <div className="flex items-start gap-2">
@@ -126,13 +107,13 @@ export function StorefrontShell({
                   <address className="min-w-0 break-words not-italic">{mapAddress}</address>
                 </div>
                 <div className={contactHref ? "grid grid-cols-2 gap-2" : "grid"}>
-                  <a href={mapDirectionsUrl} className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg bg-primary px-2 py-2 text-center font-medium text-primary-foreground">
-                    <Image src="/google-maps.svg" alt="" width={20} height={20} className="shrink-0 rounded-sm bg-white p-0.5" />
+                  <a href={mapDirectionsUrl} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-primary px-2 py-2 text-center font-medium text-primary-foreground transition-colors hover:bg-primary-hover">
+                    <Image src="/google-maps.svg" alt="" width={20} height={20} className="size-5 shrink-0" />
                     <LocalizedText section="footer" field="directions" />
                   </a>
                   {contactHref && (
-                    <a href={contactHref} className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg border border-green-700/40 px-2 py-2 text-center font-medium text-green-800">
-                      <MessageCircle aria-hidden="true" className="size-4 shrink-0" />
+                    <a href={contactHref} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-whatsapp/40 px-2 py-2 text-center font-medium text-success-text">
+                      <Image src="/whatsapp.svg" alt="" width={20} height={20} className="size-5 shrink-0" />
                       WhatsApp
                     </a>
                   )}

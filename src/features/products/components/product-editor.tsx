@@ -308,7 +308,7 @@ export function ProductEditor({
               onChange={(e) => setName(e.target.value)}
               required
               minLength={2}
-              className="mt-1 min-h-11 w-full rounded-lg border border-border bg-white px-3 text-sm"
+              className="mt-1 min-h-11 w-full rounded-lg border border-border bg-card px-3 text-sm"
             />
           </div>
 
@@ -324,7 +324,7 @@ export function ProductEditor({
               value={categoryId}
               onChange={(e) => setCategoryId(e.target.value)}
               required
-              className="mt-1 min-h-11 w-full rounded-lg border border-border bg-white px-3 text-sm"
+              className="mt-1 min-h-11 w-full rounded-lg border border-border bg-card px-3 text-sm"
             >
               {categories.map((category) => (
                 <option key={category.id} value={category.id}>
@@ -345,7 +345,7 @@ export function ProductEditor({
               id="prod-brand"
               value={brand}
               onChange={(e) => setBrand(e.target.value)}
-              className="mt-1 min-h-11 w-full rounded-lg border border-border bg-white px-3 text-sm"
+              className="mt-1 min-h-11 w-full rounded-lg border border-border bg-card px-3 text-sm"
             />
           </div>
 
@@ -383,7 +383,7 @@ export function ProductEditor({
             rows={3}
             value={description}
             onChange={(e) => setDescription(e.target.value)}
-            className="mt-1 w-full rounded-lg border border-border bg-white p-3 text-sm"
+            className="mt-1 w-full rounded-lg border border-border bg-card p-3 text-sm"
           />
         </div>
 
@@ -399,7 +399,7 @@ export function ProductEditor({
                   value={variantName}
                   onChange={(e) => setVariantName(e.target.value)}
                   required
-                  className="mt-1 min-h-11 w-full rounded-lg border border-border bg-white px-3 text-sm"
+                  className="mt-1 min-h-11 w-full rounded-lg border border-border bg-card px-3 text-sm"
                 />
               </div>
               <div>
@@ -414,14 +414,14 @@ export function ProductEditor({
                   value={sellingPrice}
                   onChange={(e) => setSellingPrice(e.target.value)}
                   required
-                  className="mt-1 min-h-11 w-full rounded-lg border border-border bg-white px-3 text-sm"
+                  className="mt-1 min-h-11 w-full rounded-lg border border-border bg-card px-3 text-sm"
                 />
               </div>
               <div>
                 <label htmlFor="default-variant-mrp" className="block text-xs font-medium">Original price (₹, optional)</label>
                 <input id="default-variant-mrp" type="number" min={0} step={1}
                   value={mrp} onChange={(event) => setMrp(event.target.value)}
-                  className="mt-1 min-h-11 w-full rounded-lg border border-border bg-white px-3 text-sm" />
+                  className="mt-1 min-h-11 w-full rounded-lg border border-border bg-card px-3 text-sm" />
               </div>
               <div>
                 <label className="block text-xs font-medium">
@@ -433,7 +433,7 @@ export function ProductEditor({
                   value={stockQuantity}
                   onChange={(e) => setStockQuantity(e.target.value)}
                   placeholder="Unknown"
-                  className="mt-1 min-h-11 w-full rounded-lg border border-border bg-white px-3 text-sm"
+                  className="mt-1 min-h-11 w-full rounded-lg border border-border bg-card px-3 text-sm"
                 />
               </div>
               <div>
@@ -441,7 +441,7 @@ export function ProductEditor({
                 <select
                   value={sellingUnit}
                   onChange={(e) => setSellingUnit(e.target.value)}
-                  className="mt-1 min-h-11 w-full rounded-lg border border-border bg-white px-3 text-sm"
+                  className="mt-1 min-h-11 w-full rounded-lg border border-border bg-card px-3 text-sm"
                 >
                   <option value="piece">Piece</option>
                   <option value="pair">Pair</option>
@@ -534,7 +534,7 @@ export function ProductEditor({
               placeholder="Variant name"
               aria-label="Variant name"
               required
-              className="min-h-11 rounded-lg border border-border bg-white px-3 text-sm"
+              className="min-h-11 rounded-lg border border-border bg-card px-3 text-sm"
             />
             <input
               type="number"
@@ -544,7 +544,7 @@ export function ProductEditor({
               onChange={(event) => setMrp(event.target.value)}
               placeholder="Original price (₹, optional)"
               aria-label="Variant original price"
-              className="min-h-11 min-w-0 rounded-lg border border-border bg-white px-3 text-sm"
+              className="min-h-11 min-w-0 rounded-lg border border-border bg-card px-3 text-sm"
             />
             <input
               type="number"
@@ -554,7 +554,7 @@ export function ProductEditor({
               placeholder="Selling price (₹)"
               aria-label="Variant selling price"
               required={!editingVariant}
-              className="min-h-11 rounded-lg border border-border bg-white px-3 text-sm"
+              className="min-h-11 rounded-lg border border-border bg-card px-3 text-sm"
             />
             <input
               type="number"
@@ -564,13 +564,13 @@ export function ProductEditor({
               placeholder="Stock quantity"
               aria-label="Variant stock quantity"
               disabled={initialProduct?.type === "combo"}
-              className="min-h-11 rounded-lg border border-border bg-white px-3 text-sm"
+              className="min-h-11 rounded-lg border border-border bg-card px-3 text-sm"
             />
             <select
               value={sellingUnit}
               aria-label="Selling unit"
               onChange={(e) => setSellingUnit(e.target.value)}
-              className="min-h-11 rounded-lg border border-border bg-white px-3 text-sm"
+              className="min-h-11 rounded-lg border border-border bg-card px-3 text-sm"
             >
               <option value="piece">Piece</option>
               <option value="pair">Pair</option>
@@ -581,7 +581,7 @@ export function ProductEditor({
             </select>
             <input type="date" value={expiryDate} aria-label="Variant expiry date"
               onChange={(event) => setExpiryDate(event.target.value)}
-              className="min-h-11 rounded-lg border border-border bg-white px-3 text-sm" />
+              className="min-h-11 rounded-lg border border-border bg-card px-3 text-sm" />
             <div className="flex flex-wrap gap-2 sm:col-span-full">
               <Button type="submit" disabled={saving}>{editingVariant ? "Save Variant" : "Add Variant"}</Button>
               {editingVariant && <Button type="button" variant="outline" disabled={saving}

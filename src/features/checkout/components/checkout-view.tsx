@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import { X } from "lucide-react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
+import { getDictionary, useLocale } from "@/components/shared/language-switcher";
 import { EmptyState } from "@/components/shared/empty-state";
 import { InlineError } from "@/components/feedback/inline-error";
 import { useCart } from "@/features/cart/cart-context";
@@ -27,6 +28,7 @@ export function CheckoutView({
   orderingEnabled,
 }: CheckoutViewProps) {
   const { state, hydrated, dispatch } = useCart();
+  const { checkout: labels } = getDictionary(useLocale());
   const orderConfirmation = useOrderConfirmation();
   const [fulfillment, setFulfillment] = useState<"pickup" | "delivery">(
     pickupEnabled ? "pickup" : "delivery",
@@ -52,6 +54,8 @@ export function CheckoutView({
   const breakdown = validated ? getOrderPriceBreakdown(validated) : null;
   const deliveryKnown = !!validated && (fulfillment === "pickup" || validated.delivery.eligible);
   const otherIssues = validated?.issues.filter((issue) => issue !== pricing?.couponError) ?? [];
+  const pending = orderConfirmation.pending;
+  const submitLabel = pending ? labels.reviewConfirmation : submitting ? labels.preparing : labels.sendOrder;
 
   function changeCoupon(couponCode: string | null) {
     setReview(undefined);
@@ -159,7 +163,6 @@ export function CheckoutView({
 
   return (
     <form onSubmit={handleCheckout} className="space-y-6">
-      {error && <InlineError>{error}</InlineError>}
       {validation.error && <InlineError><p>{validation.error}</p>
         <Button type="button" variant="outline" className="mt-2" onClick={() => { setReview(undefined); validation.retry(); }}>Try again</Button>
       </InlineError>}
@@ -201,7 +204,7 @@ export function CheckoutView({
               id="chk-area"
               value={areaId}
               onChange={(e) => setAreaId(e.target.value)}
-              className="mt-1 min-h-11 w-full rounded-lg border border-border bg-white px-3 text-sm"
+              className="mt-1 min-h-11 w-full rounded-lg border border-border bg-card px-3 text-sm"
             >
               {zones.map((zone) => (
                 <option key={zone.id} value={zone.id}>
@@ -233,7 +236,7 @@ export function CheckoutView({
               value={phone}
               onChange={(e) => setPhone(e.target.value)}
               placeholder="10-digit mobile number"
-              className="mt-1 min-h-11 w-full rounded-lg border border-border bg-white px-3 text-sm"
+              className="mt-1 min-h-11 w-full rounded-lg border border-border bg-card px-3 text-sm"
             />
           </div>
 
@@ -248,7 +251,7 @@ export function CheckoutView({
               id="chk-name"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              className="mt-1 min-h-11 w-full rounded-lg border border-border bg-white px-3 text-sm"
+              className="mt-1 min-h-11 w-full rounded-lg border border-border bg-card px-3 text-sm"
             />
           </div>
         </div>
@@ -268,7 +271,7 @@ export function CheckoutView({
                 rows={2}
                 value={address}
                 onChange={(e) => setAddress(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-border bg-white p-3 text-sm"
+                className="mt-1 w-full rounded-lg border border-border bg-card p-3 text-sm"
               />
             </div>
             <div>
@@ -282,7 +285,7 @@ export function CheckoutView({
                 id="chk-landmark"
                 value={landmark}
                 onChange={(e) => setLandmark(e.target.value)}
-                className="mt-1 min-h-11 w-full rounded-lg border border-border bg-white px-3 text-sm"
+                className="mt-1 min-h-11 w-full rounded-lg border border-border bg-card px-3 text-sm"
               />
             </div>
           </div>
@@ -300,7 +303,7 @@ export function CheckoutView({
               id="chk-notes"
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
-              className="mt-1 min-h-11 w-full rounded-lg border border-border bg-white px-3 text-sm"
+              className="mt-1 min-h-11 w-full rounded-lg border border-border bg-card px-3 text-sm"
             />
           </div>
           <div>
@@ -314,7 +317,7 @@ export function CheckoutView({
               id="chk-lang"
               value={language}
               onChange={(e) => setLanguage(e.target.value as "en" | "te")}
-              className="mt-1 min-h-11 w-full rounded-lg border border-border bg-white px-3 text-sm"
+              className="mt-1 min-h-11 w-full rounded-lg border border-border bg-card px-3 text-sm"
             >
               <option value="en">English</option>
               <option value="te">తెలుగు (Telugu)</option>
@@ -332,9 +335,9 @@ export function CheckoutView({
         <h2 id="checkout-summary" className="text-base font-semibold">Order summary</h2>
         {breakdown && <dl className="space-y-2">
           {breakdown.totalMrp !== null && <div className="flex justify-between gap-2"><dt>Total MRP</dt><dd>₹{breakdown.totalMrp}</dd></div>}
-          {breakdown.productDiscount > 0 && <div className="flex justify-between gap-2"><dt>Product discount</dt><dd className="text-emerald-800">−₹{breakdown.productDiscount}</dd></div>}
+          {breakdown.productDiscount > 0 && <div className="flex justify-between gap-2"><dt>Product discount</dt><dd className="text-success-text">−₹{breakdown.productDiscount}</dd></div>}
           <div className="flex justify-between gap-2"><dt>Items subtotal</dt><dd>₹{breakdown.itemsSubtotal}</dd></div>
-          {breakdown.couponDiscount > 0 && <div className="flex justify-between gap-2"><dt>Coupon discount ({breakdown.couponCode})</dt><dd className="text-emerald-800">−₹{breakdown.couponDiscount}</dd></div>}
+          {breakdown.couponDiscount > 0 && <div className="flex justify-between gap-2"><dt>Coupon discount ({breakdown.couponCode})</dt><dd className="text-success-text">−₹{breakdown.couponDiscount}</dd></div>}
         </dl>}
         <div className="space-y-2 border-y border-border py-3">
           <label htmlFor="checkout-coupon" className="font-medium">Have a coupon code?</label>
@@ -356,22 +359,32 @@ export function CheckoutView({
           <div className="flex justify-between gap-2 border-t border-border pt-2 text-base font-semibold">
             <dt>{deliveryKnown ? "Total" : "Total (excluding delivery)"}</dt><dd>₹{deliveryKnown ? validated.grandTotal : pricing?.finalSubtotal}</dd>
           </div>
-          {validated.totalSavings > 0 && <div className="flex justify-between gap-2 rounded-md bg-emerald-50 px-3 py-2 font-medium text-emerald-900">
+          {validated.totalSavings > 0 && <div className="flex justify-between gap-2 rounded-md bg-success/10 px-3 py-2 font-medium text-success-text">
             <dt>Your total savings</dt><dd>₹{validated.totalSavings}</dd>
           </div>}
         </dl>}
       </section>
 
-      {orderConfirmation.pending ? <Button type="button" variant="whatsapp" size="lg" className="w-full"
-        onClick={orderConfirmation.resume}>Review WhatsApp confirmation</Button> : <Button
-        type="submit"
-        variant="whatsapp"
-        size="lg"
-        className="w-full"
-        disabled={submitting || !validated || validated.issues.length > 0}
-      >
-        {submitting ? "Preparing WhatsApp Message..." : "Send Order on WhatsApp"}
-      </Button>}
+      <div className="space-y-2 max-md:sticky max-md:bottom-[var(--mobile-nav-height)] max-md:z-10 max-md:-mx-4 max-md:border-t max-md:border-border max-md:bg-card max-md:px-4 max-md:py-2">
+        {error && <InlineError>{error}</InlineError>}
+        <div role="group" aria-label={labels.actions} className="flex items-stretch gap-2 md:justify-end">
+          <Link
+            href="/cart"
+            className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-lg border border-border bg-background px-3 py-2 text-sm font-medium text-foreground hover:bg-accent focus-visible:outline-2 focus-visible:outline-primary md:px-5"
+          >
+            {labels.backToCart}
+          </Link>
+          <Button
+            type={pending ? "button" : "submit"}
+            variant="whatsapp"
+            className="min-w-0 rounded-lg max-md:flex-1 max-md:px-3 max-md:text-center max-md:text-sm max-md:whitespace-normal max-md:normal-case max-md:tracking-normal"
+            onClick={pending ? orderConfirmation.resume : undefined}
+            disabled={!pending && (submitting || !validated || validated.issues.length > 0)}
+          >
+            {submitLabel}
+          </Button>
+        </div>
+      </div>
     </form>
   );
 }

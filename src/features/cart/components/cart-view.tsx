@@ -37,7 +37,7 @@ export function CartView() {
         action={
           <Link
             href="/"
-            className="inline-flex min-h-11 items-center justify-center rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground"
+            className="inline-flex min-h-11 items-center justify-center rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary-hover"
           >
             Browse Catalogue
           </Link>
@@ -62,12 +62,11 @@ export function CartView() {
       ) : null}
 
       {validated && <div className="divide-y divide-border rounded-xl border border-border bg-card">
-        {(validated?.lineDetails ?? []).map((line) => (
-          <div
-            key={line.variantId}
-            className="flex flex-wrap items-center justify-between gap-2 p-3 md:gap-4 md:p-4"
-          >
-            <div className="flex min-w-0 flex-1 basis-full items-start gap-3 md:basis-56">
+        {validated.lineDetails.map((line) => {
+          const productHref = line.productSlug ? `/products/${encodeURIComponent(line.productSlug)}` : null;
+          const infoClassName = "flex min-w-0 flex-1 basis-full items-start gap-3 md:basis-56";
+          const productInfo = (
+            <>
               <div className="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-border bg-muted text-muted-foreground">
                 {line.thumbnailUrl ? (
                   // eslint-disable-next-line @next/next/no-img-element
@@ -78,7 +77,7 @@ export function CartView() {
                 )}
               </div>
               <div className="min-w-0 space-y-1">
-                <p className="break-words font-semibold text-foreground">{line.productName}</p>
+                <p className="break-words font-semibold text-foreground group-hover:underline">{line.productName}</p>
                 <p className="text-xs text-muted-foreground">{line.variantName}</p>
                 <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-sm tabular-nums">
                   {line.originalUnitPrice !== null && line.originalUnitPrice > line.sellingUnitPrice && (
@@ -100,50 +99,67 @@ export function CartView() {
                   </div>
                 )}
               </div>
-            </div>
+            </>
+          );
 
-            <div className="ml-auto flex items-center gap-2">
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                aria-label={`Decrease quantity of ${line.productName}`}
-                className="max-md:min-h-11 max-md:min-w-11"
-                onClick={() =>
-                  dispatch({
-                    type: "SET_QUANTITY",
-                    variantId: line.variantId,
-                    quantity: line.quantity - 1,
-                  })
-                }
-              >
-                -
-              </Button>
-              <span className="w-8 text-center text-sm font-medium">
-                {line.quantity}
-              </span>
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                aria-label={`Increase quantity of ${line.productName}`}
-                className="max-md:min-h-11 max-md:min-w-11"
-                onClick={() =>
-                  dispatch({
-                    type: "SET_QUANTITY",
-                    variantId: line.variantId,
-                    quantity: line.quantity + 1,
-                  })
-                }
-              >
-                +
-              </Button>
-              <span className="ml-2 min-w-16 text-right font-semibold tabular-nums">
-                ₹{line.lineTotal}
-              </span>
+          return (
+            <div
+              key={line.variantId}
+              className="flex flex-wrap items-center justify-between gap-2 p-3 md:gap-4 md:p-4"
+            >
+              {productHref ? (
+                <Link
+                  href={productHref}
+                  aria-label={line.productName}
+                  className={`group rounded-lg focus-visible:outline-2 focus-visible:outline-primary ${infoClassName}`}
+                >
+                  {productInfo}
+                </Link>
+              ) : <div className={infoClassName}>{productInfo}</div>}
+
+              <div className="ml-auto flex items-center gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  aria-label={`Decrease quantity of ${line.productName}`}
+                  className="max-md:min-h-11 max-md:min-w-11"
+                  onClick={() =>
+                    dispatch({
+                      type: "SET_QUANTITY",
+                      variantId: line.variantId,
+                      quantity: line.quantity - 1,
+                    })
+                  }
+                >
+                  -
+                </Button>
+                <span className="w-8 text-center text-sm font-medium">
+                  {line.quantity}
+                </span>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  aria-label={`Increase quantity of ${line.productName}`}
+                  className="max-md:min-h-11 max-md:min-w-11"
+                  onClick={() =>
+                    dispatch({
+                      type: "SET_QUANTITY",
+                      variantId: line.variantId,
+                      quantity: line.quantity + 1,
+                    })
+                  }
+                >
+                  +
+                </Button>
+                <span className="ml-2 min-w-16 text-right font-semibold text-primary tabular-nums">
+                  ₹{line.lineTotal}
+                </span>
+              </div>
             </div>
-          </div>
-        ))}
+          );
+        })}
       </div>}
 
       <form
@@ -158,7 +174,7 @@ export function CartView() {
           onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
           placeholder="Enter coupon code"
           aria-label="Coupon code"
-          className="min-h-11 min-w-0 flex-1 rounded-lg border border-border bg-white px-3 font-mono text-sm uppercase"
+          className="min-h-11 min-w-0 flex-1 rounded-lg border border-border bg-card px-3 font-mono text-sm uppercase"
         />
         <Button type="submit" variant="outline">
           Apply
@@ -184,7 +200,7 @@ export function CartView() {
             <span>₹{validated.pricing.subtotalAfterAutomaticDiscount}</span>
           </div>
           {validated.pricing.couponDiscountTotal > 0 ? (
-            <div className="flex justify-between text-emerald-700">
+            <div className="flex justify-between text-success-text">
               <span>Coupon ({validated.pricing.couponCode})</span>
               <span>-₹{validated.pricing.couponDiscountTotal}</span>
             </div>
@@ -212,14 +228,14 @@ export function CartView() {
           Clear Cart
         </Button>
 
-        <div className="fixed inset-x-0 bottom-[var(--mobile-nav-height)] z-10 flex w-full items-center justify-between gap-2 border-t border-border bg-card p-2 md:static md:w-auto md:border-none md:bg-transparent md:p-0">
+        <div className="fixed inset-x-0 bottom-[var(--mobile-nav-height)] z-10 flex w-full items-center justify-between gap-2 border-t border-border bg-card px-4 py-2 md:static md:w-auto md:border-none md:bg-transparent md:p-0">
         {validated && <div className="min-w-0 text-xs md:hidden">
           <span className="block text-muted-foreground">{shopping.total}</span>
           <strong className="text-base text-primary">₹{validated.pricing.finalSubtotal}</strong>
         </div>}
         {validated && <Link
           href="/checkout"
-          className="ml-auto inline-flex min-h-11 items-center justify-center rounded-lg bg-primary px-3 py-2 text-center text-sm font-medium text-primary-foreground md:px-6"
+          className="ml-auto inline-flex min-h-11 items-center justify-center rounded-lg bg-primary px-3 py-2 text-center text-sm font-medium text-primary-foreground transition-colors hover:bg-primary-hover md:px-6"
         >
           <span className="md:hidden">{catalogue.checkout}</span>
           <span className="hidden md:inline">Proceed to Checkout</span>

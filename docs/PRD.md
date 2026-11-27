@@ -1,15 +1,26 @@
 # Product requirements
-## Goal
-Bring Sridevi Collections, Govindapuram, Srikakulam , online for ongoing retail and promotional sales. Guests browse and request orders through WhatsApp; administrators manage catalogue and stock.
-## Scope
-Customer: catalogue, search, categories, filters, sorting, product details, variants, exact stock, offers, comparisons, cart, coupons, delivery, pickup, WhatsApp checkout, sharing, English/Telugu, store information.
-Admin: authentication, dashboard, products, variants, categories, images, inventory, history, low stock, expiry, combos, discounts, coupons, comparisons, imports, exports, bulk images, revenue, analytics, delivery, private QR, settings.
-## Categories
-Jewellery; Hair Accessories; Bags & Purses; Gift Items; Home Decor; Household Items; Toys & Games; Stationery; Cosmetics; Party Supplies; Baby Care; Personal Care. No subcategories.
-## Acceptance
-Guests can browse published products without login. Checkout validates current prices and stock. The customer manually sends the WhatsApp message and can record whether they sent or cancelled the attempt in their browser. The store confirms orders through WhatsApp. Order attempt snapshots stay on the customer’s device, and stock changes remain manual. Sale expiry returns products to normal pricing or the next eligible offer. The store remains open.
-## Launch prerequisites
-Verify physical stock, prices, expiry, actual WhatsApp number, address, hours, payment QR and delivery villages. 67 preliminary product identifications are not verified inventory.
 
-## Status and contract
-Planning specification, not implemented software. User-approved business scope takes precedence. Technical defaults in this consolidated edition are proposals: 20 products/page, 50 cart lines, 500 import rows, React Context + useReducer, ExcelJS + PapaParse, versioned /api/v1 routes, Supabase publishable key. Confirm these before coding. Never invent inventory, prices, contact details or delivery fees.
+## Goal
+
+Help customers of Sridevi Collections in Govindapuram, Srikakulam browse gifts and everyday essentials and request pickup or delivery through WhatsApp. Give store staff one place to manage catalogue, availability, promotions and recorded sales.
+
+## Customer scope
+
+- Browse by collection, search with product suggestions, and filter or sort the catalogue. Choose a product variant, share the product, or browse related items.
+- View current selling price, reference price and applicable savings. Surface low stock on product details and low or sold-out states on catalogue cards. Product names and descriptions come from the catalogue.
+- Use the shop on mobile, tablet and desktop in English or Telugu. The desktop layout caps the content width and uses compact square product cards and an uncropped gallery.
+- Manage quantities and coupons in the browser cart. At checkout, choose an enabled fulfillment option and provide the required contact details.
+- Send the prepared order request manually on WhatsApp. On return, mark the browser-local attempt as sent or cancelled. Store acceptance, stock changes and payment confirmation are handled separately.
+- Find store directions, contact information and policy drafts from the homepage or information pages.
+
+## Admin scope
+
+Manually provisioned administrators manage products, variants, category images, promotions, coupon targets, announcements, inventory and expiry, combo components, competitor price comparisons, import and export, delivery zones, ordering settings, the private payment QR, and actual versus estimated revenue.
+
+The seeded collections are Jewellery, Hair Accessories, Bags & Purses, Gift Items, Home Decor, Household Items, Toys & Games, Stationery, Cosmetics, Party Supplies, Baby Care and Personal Care. The catalogue uses a flat category hierarchy.
+
+## Acceptance and release
+
+Guests can browse published products without an account. Checkout recalculates all prices and delivery fees and checks stock and expiry. An offer ending changes effective prices while the catalogue remains open. Pending and cancelled WhatsApp attempts retain the cart. Marking an attempt as sent removes the snapshot quantities once.
+
+Before release, the owner verifies physical stock, prices, expiry dates, WhatsApp contact, address, hours, payment QR, delivery areas and fees, and store-policy copy. Preliminary product identifications and example values are separate from verified inventory. Use the [business rules](BUSINESS_RULES.md) for behavior and the [deployment runbook](DEPLOYMENT.md) for release checks.

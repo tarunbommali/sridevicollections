@@ -15,6 +15,7 @@ test("announcement stays above the navbar and dismissal survives refresh", async
   await expect(announcement.getByText("Test promotion")).toBeVisible();
   await expect(announcement.getByRole("link", { name: "Shop now" })).toHaveAttribute("href", "/shop");
   await expect(announcement).toHaveCSS("position", "static");
+  await expect(announcement).toHaveCSS("background-color", "rgb(243, 229, 226)");
   for (const width of [320, 1440]) {
     await page.setViewportSize({ width, height: 800 });
     const box = (await announcement.boundingBox())!;
@@ -87,6 +88,7 @@ test("the storefront header and checkout heading align at mobile, tablet, and de
     const header = page.getByRole("banner");
     const wordmark = header.getByRole("link", { name: /^Sridevi Collections, / });
     await expect(checkout).toBeVisible();
+    await expect(page.getByRole("contentinfo")).toHaveCount(0);
     await expect(wordmark).toBeVisible();
     const headingBox = (await checkout.boundingBox())!;
     const wordmarkBox = (await wordmark.boundingBox())!;
@@ -97,6 +99,9 @@ test("the storefront header and checkout heading align at mobile, tablet, and de
       const search = header.getByRole("button", { name: "Search products" });
       await expect(menu).toBeVisible();
       await expect(search).toBeVisible();
+      const cart = menu.getByRole("link", { name: /^Cart/ });
+      await expect(cart).toHaveAttribute("aria-current", "location");
+      await expect(cart).toHaveCSS("color", "rgb(153, 20, 77)");
       const menuBox = (await menu.boundingBox())!;
       const searchBox = (await search.boundingBox())!;
       expect(menuBox.x * 2 + menuBox.width).toBeCloseTo(width, 0);
@@ -111,10 +116,23 @@ test("footer keeps store details and a short brand line without repeating the na
   await page.goto("/");
   const footer = page.getByRole("contentinfo");
   await expect(footer.getByRole("heading", { name: "Visit our store" })).toBeVisible();
+  const mapIcon = footer.getByRole("link", { name: "Get directions" }).locator("img");
+  await mapIcon.scrollIntoViewIfNeeded();
+  await expect(mapIcon).toHaveAttribute("src", "/google-maps.svg");
+  await expect(mapIcon).toHaveCSS("width", "20px");
+  await expect(mapIcon).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  await expect.poll(() => mapIcon.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0);
+  const whatsapp = footer.getByRole("link", { name: "WhatsApp" });
+  if (await whatsapp.count()) {
+    const whatsappIcon = whatsapp.locator("img");
+    await expect(whatsappIcon).toHaveAttribute("src", "/whatsapp.svg");
+    await expect(whatsappIcon).toHaveCSS("width", "20px");
+    await expect.poll(() => whatsappIcon.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0);
+  }
   await expect(footer.getByText("Help", { exact: true })).toBeVisible();
   await expect(footer.getByText("Store information", { exact: true })).toBeVisible();
   await expect(footer.getByText("Browse products from Sridevi Collections and order on WhatsApp.", { exact: true })).toBeVisible();
-  await expect(footer.locator('img[src*="main-logo.png"]')).toHaveCount(0);
+  await expect(footer.locator('img[src*="main-logo."]')).toHaveCount(0);
   await expect(footer.getByRole("link", { name: /^Sridevi Collections, / })).toHaveCount(0);
 });
 
@@ -128,8 +146,13 @@ test("storefront renders without horizontal overflow on mobile 360px (T34)", asy
   const wordmark = header.getByRole("link", { name: /^Sridevi Collections, / });
   await expect(wordmark.getByText("SRIDEVI", { exact: true })).toBeVisible();
   await expect(wordmark).toHaveText(/^SRIDEVI\s*COLLECTIONS$/);
-  await expect(wordmark.locator("img")).toHaveAttribute("src", /main-logo\.png/);
-  const logoFrame = await wordmark.locator("img").locator("..").boundingBox();
+  const logo = wordmark.locator("img");
+  await expect(logo).toHaveAttribute("src", /main-logo\.[\w-]+\.png/);
+  await expect.poll(() => logo.evaluate((image: HTMLImageElement) => image.currentSrc)).toMatch(/main-logo-mobile\.[\w-]+\.png/);
+  await expect(logo).toHaveCSS("width", "36px");
+  await expect(logo).toHaveCSS("height", "44px");
+  await expect(logo).toHaveCSS("object-fit", "contain");
+  const logoFrame = await logo.boundingBox();
   const wordmarkText = await wordmark.locator(".storefront-wordmark").boundingBox();
   expect(logoFrame!.y + logoFrame!.height / 2).toBeCloseTo(wordmarkText!.y + wordmarkText!.height / 2, 0);
   await expect(page.locator('link[rel="icon"]')).toHaveAttribute("href", "/main-logo.png");
@@ -141,10 +164,13 @@ test("storefront renders without horizontal overflow on mobile 360px (T34)", asy
   await expect(mapLink).toBeVisible();
   const mapUrl = new URL(await mapLink.getAttribute("href") ?? "");
   expect(mapUrl.searchParams.get("query")).toBe((await footer.locator("address").textContent())?.trim());
-  await expect(footer).toHaveCSS("padding-bottom", "57px");
-  await expect(bottomMenu).toHaveCSS("height", "57px");
-  expect(await footer.evaluate((element) => getComputedStyle(element).backgroundColor))
-    .toBe(await bottomMenu.evaluate((element) => getComputedStyle(element).backgroundColor));
+  await expect(footer).toHaveCSS("padding-bottom", "64px");
+  await expect(bottomMenu).toHaveCSS("height", "64px");
+  await expect(page.locator("body")).toHaveCSS("background-color", "rgb(252, 248, 244)");
+  await expect(header).toHaveCSS("background-color", "rgb(255, 255, 255)");
+  await expect(footer).toHaveCSS("background-color", "rgb(243, 229, 226)");
+  await expect(bottomMenu).toHaveCSS("background-color", "rgb(255, 255, 255)");
+  await expect(bottomMenu.getByRole("link", { name: "Home", exact: true })).toHaveCSS("color", "rgb(153, 20, 77)");
   const map = footer.locator('iframe[title^="Google Maps"]');
   await expect(map).toHaveCount(0);
   await expect(footer.getByRole("button", { name: "View store location" })).toHaveCount(0);
@@ -156,30 +182,70 @@ test("storefront renders without horizontal overflow on mobile 360px (T34)", asy
   );
   expect(loadedFont).toBe(true);
   await expect(wordmark.getByText("SRIDEVI", { exact: true })).toHaveCSS("font-weight", "600");
+  await expect(wordmark.getByText("SRIDEVI", { exact: true })).toHaveCSS("font-size", "28px");
+  const subtitle = wordmark.locator(".storefront-wordmark > span").last();
+  await expect(subtitle).toHaveCSS("font-size", "10px");
+  await expect(subtitle).toHaveCSS("letter-spacing", "3px");
+  const search = header.locator('button[aria-haspopup="dialog"]');
+  const language = header.getByRole("button", { name: "Switch language to Telugu" });
+  await expect(search.locator("svg")).toHaveCSS("width", "22px");
+  await expect(language.locator("svg")).toHaveCSS("width", "20px");
+  await expect(language).toHaveCSS("font-size", "13px");
   const headline = "Gifts for Every Occasion";
-  await expect(page.getByRole("heading", { level: 1, name: headline })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: headline })).toHaveCSS("font-size", "30px");
   const hero = page.getByRole("region", { name: headline });
-  await expect(hero.getByText("Discover gifts, accessories and everyday essentials.", { exact: true })).toBeVisible();
-  await expect(hero.getByRole("link", { name: "Shop now" })).toHaveAttribute("href", "/shop");
+  await expect(hero).toHaveCSS("background-color", "rgb(243, 229, 226)");
+  const heroDescription = hero.getByText("Discover gifts, accessories and everyday essentials.", { exact: true });
+  await expect(heroDescription).toHaveCSS("line-height", "21px");
+  await expect(heroDescription).toHaveCSS("color", "rgb(102, 86, 92)");
+  const heroButton = hero.getByRole("link", { name: "Shop now" });
+  await expect(heroButton).toHaveAttribute("href", "/shop");
+  await expect(heroButton).toHaveCSS("background-color", "rgb(153, 20, 77)");
+  await expect(heroButton).toHaveCSS("color", "rgb(255, 255, 255)");
+  await expect(heroButton).toHaveCSS("height", "44px");
+  await expect(heroButton).toHaveCSS("font-size", "14px");
+  await expect(heroButton).toHaveCSS("font-weight", "600");
+  const categoryHeading = page.getByRole("heading", { name: "Shop by category" });
+  if (await categoryHeading.count()) {
+    await expect(categoryHeading).toHaveCSS("font-size", "20px");
+    await expect(categoryHeading.locator("..").getByRole("link").first()).toHaveCSS("font-size", "14px");
+  }
   await expect(hero.getByText(/Govindapuram/i)).toHaveCount(0);
   await expect(header.getByText("Shop gifts, accessories, and things you use every day.", { exact: true })).toHaveCount(0);
   await expect(header.getByRole("link", { name: /cart/i })).toHaveCount(0);
   const mobileMenu = page.getByRole("navigation", { name: "Customer mobile navigation" });
   await expect(mobileMenu.getByRole("link", { name: "Shop" })).toHaveAttribute("href", "/shop");
   await expect(mobileMenu.getByRole("link", { name: /^Cart/ })).toBeVisible();
+  for (const item of await mobileMenu.getByRole("link").all()) {
+    await expect(item).toHaveCSS("font-size", "12px");
+    await expect(item.locator("svg")).toHaveCSS("width", "22px");
+  }
 
-  const hasOverflow = await page.evaluate(
-    () =>
-      document.documentElement.scrollWidth >
-      document.documentElement.clientWidth,
-  );
-  expect(hasOverflow).toBe(false);
+  for (const width of [320, 360, 480]) {
+    await page.setViewportSize({ width, height: 800 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+    const brand = (await wordmark.boundingBox())!;
+    const searchButton = (await search.boundingBox())!;
+    const languageButton = (await language.boundingBox())!;
+    const topBar = (await header.boundingBox())!;
+    expect(topBar.height).toBeGreaterThanOrEqual(64);
+    expect(topBar.height).toBeLessThanOrEqual(68);
+    expect(brand.x).toBe(16);
+    expect(brand.x + brand.width).toBeLessThan(searchButton.x);
+    for (const target of [brand, searchButton, languageButton]) {
+      expect(target.width).toBeGreaterThanOrEqual(44);
+      expect(target.height).toBeGreaterThanOrEqual(44);
+    }
+    expect(languageButton.x + languageButton.width).toBe(width - 16);
+  }
+  await page.setViewportSize({ width: 360, height: 800 });
   const illustration = hero.locator('img[src="/home-hero-illustration.png"]');
   await expect.poll(() => illustration.evaluate((image: HTMLImageElement) => image.currentSrc)).toContain("/home-hero-mobile.webp");
   const phoneWidth = (await illustration.boundingBox())!.width;
   expect(phoneWidth).toBeGreaterThan(110);
-  expect((await hero.boundingBox())!.height).toBeLessThanOrEqual(245);
+  expect((await hero.boundingBox())!.height).toBeLessThanOrEqual(265);
   await page.setViewportSize({ width: 768, height: 900 });
+  await expect.poll(() => logo.evaluate((image: HTMLImageElement) => image.currentSrc)).toMatch(/main-logo\.[\w-]+\.png/);
   const tabletWidth = (await illustration.boundingBox())!.width;
   expect(tabletWidth).toBeGreaterThan(phoneWidth);
   await page.setViewportSize({ width: 1536, height: 900 });
@@ -193,6 +259,14 @@ test("storefront renders without horizontal overflow on mobile 360px (T34)", asy
   })).toBeLessThanOrEqual(2);
   await page.getByRole("button", { name: "Switch language to Telugu" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "ప్రతి సందర్భానికీ బహుమతులు" })).toHaveAttribute("lang", "te");
+  await page.setViewportSize({ width: 320, height: 800 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  expect(await page.getByRole("heading", { level: 1 }).evaluate((element) => {
+    const range = document.createRange();
+    range.selectNodeContents(element);
+    const { right } = element.getBoundingClientRect();
+    return Array.from(range.getClientRects()).every((rect) => rect.right <= right + 1);
+  })).toBe(true);
   await page.getByRole("button", { name: "Switch language to English" }).click();
   await expect(page.getByRole("heading", { level: 1, name: headline })).toHaveAttribute("lang", "en");
 });
@@ -200,7 +274,7 @@ test("storefront renders without horizontal overflow on mobile 360px (T34)", asy
 test("shop typography scales from phone to desktop", async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 800 });
   await page.goto("/shop");
-  const countLabel = page.getByText(/Showing \d+ of \d+ products/);
+  const countLabel = page.getByText(/^\d[\d,]* products?$/);
   const fontSizes = async () => Promise.all([countLabel].map((element) =>
     element.evaluate((node) => Number.parseFloat(getComputedStyle(node).fontSize)),
   ));
@@ -212,6 +286,99 @@ test("shop typography scales from phone to desktop", async ({ page }) => {
     const sizes = await fontSizes();
     sizes.forEach((size, index) => expect(size).toBeGreaterThanOrEqual(phoneSizes[index]));
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  }
+});
+
+test("the storefront aligns its shared container across screen sizes", async ({ page }) => {
+  await page.goto("/");
+  const main = page.getByRole("main");
+  const headerRow = page.getByRole("banner").locator(":scope > div").first();
+  const footerRow = page.getByRole("contentinfo").locator(":scope > div").first();
+
+  for (const width of [320, 375, 768, 1024, 1280, 1440, 1920, 2560]) {
+    await page.setViewportSize({ width, height: 900 });
+    const contentWidth = Math.min(width, 1280);
+    for (const row of [headerRow, main, footerRow]) {
+      const box = (await row.boundingBox())!;
+      expect(box.x).toBeCloseTo((width - contentWidth) / 2, 0);
+      expect(box.width).toBeCloseTo(contentWidth, 0);
+      await expect(row).toHaveCSS("padding-left", width < 1024 ? "16px" : "24px");
+      await expect(row).toHaveCSS("padding-right", width < 1024 ? "16px" : "24px");
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+  }
+});
+
+test("shop cards and the product gallery stay compact across screen sizes", async ({ page }) => {
+  await page.route("https://res.cloudinary.com/**", (route) => route.fulfill({
+    contentType: "image/svg+xml",
+    body: '<svg xmlns="http://www.w3.org/2000/svg" width="80" height="120"><rect width="80" height="120" fill="#F3E5E2"/></svg>',
+  }));
+  await page.goto("/shop");
+  const grid = page.locator("#catalogue .shop-product-grid");
+  const card = grid.locator("article").first();
+  const empty = page.getByRole("heading", { name: "No products found" });
+  await expect(card.or(empty)).toBeVisible();
+  test.skip(await empty.isVisible(), "Requires a published product");
+  const shopFilters = page.getByRole("complementary", { name: "Shop filters" });
+  const widths = [320, 375, 768, 1024, 1280, 1440, 1920, 2560];
+
+  for (const width of widths) {
+    await page.setViewportSize({ width, height: 900 });
+    const tracks = await grid.evaluate((element) => getComputedStyle(element).gridTemplateColumns.split(" ").map(Number.parseFloat));
+    expect(tracks).toHaveLength(width < 640 ? 2 : width < 1280 ? 3 : 4);
+    const cardBox = (await card.boundingBox())!;
+    expect(cardBox.width).toBeCloseTo(tracks[0], 0);
+    const imageBox = (await card.getByRole("link").locator(":scope > div").first().boundingBox())!;
+    expect(imageBox.height).toBeCloseTo(imageBox.width, 0);
+    const cartButton = (await card.getByRole("button").boundingBox())!;
+    expect(cartButton.width).toBeGreaterThanOrEqual(44);
+    expect(cartButton.height).toBeGreaterThanOrEqual(44);
+    if (width >= 1024) {
+      expect(cardBox.width).toBeGreaterThanOrEqual(220);
+      expect(cardBox.width).toBeLessThanOrEqual(250);
+      await expect(shopFilters).toHaveCSS("width", width < 1280 ? "220px" : "240px");
+    } else {
+      await expect(shopFilters).toBeHidden();
+      await expect(page.locator("#catalogue summary").first()).toBeVisible();
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+  }
+
+  const productHref = (await card.getByRole("link").getAttribute("href"))!;
+  await page.goto(productHref);
+  const title = page.getByRole("main").getByRole("heading", { level: 1 });
+  await expect(title).toBeVisible();
+  const layout = page.getByRole("main").locator(".product-detail-layout");
+  const gallery = layout.locator(":scope > div").first();
+  const frame = gallery.locator(".aspect-square").first();
+  const share = gallery.getByRole("button", { name: "Share product" });
+  const quantity = layout.getByRole("group", { name: "Quantity" });
+  const add = layout.getByRole("button", { name: /add to cart|sold out/i });
+
+  for (const width of widths) {
+    await page.setViewportSize({ width, height: 900 });
+    const frameBox = (await frame.boundingBox())!;
+    const titleBox = (await title.boundingBox())!;
+    const shareBox = (await share.boundingBox())!;
+    expect(shareBox.x + shareBox.width).toBeCloseTo(frameBox.x + frameBox.width - 8, 0);
+    expect(shareBox.y).toBeCloseTo(frameBox.y + 8, 0);
+
+    if (width >= 1024) {
+      expect(frameBox.width).toBeLessThanOrEqual(520);
+      expect(frameBox.height).toBeCloseTo(frameBox.width, 0);
+      expect(titleBox.x - frameBox.x - frameBox.width).toBeCloseTo(width < 1280 ? 40 : 48, 0);
+      await expect(title).toHaveCSS("font-size", width < 1280 ? "28px" : "32px");
+      await expect(frame).toHaveCSS("border-radius", "12px");
+      const photo = frame.locator("img");
+      if (await photo.count()) await expect(photo).toHaveCSS("object-fit", "contain");
+      await expect(quantity).toHaveCSS("height", "48px");
+      await expect(add).toHaveCSS("height", "48px");
+      expect((await quantity.boundingBox())!.y).toBeCloseTo((await add.boundingBox())!.y, 0);
+    } else {
+      expect(titleBox.y).toBeGreaterThan(frameBox.y + frameBox.height);
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
   }
 });
 
@@ -284,13 +451,14 @@ test("mobile cart keeps checkout and quantity controls clear of the bottom bar",
       issues: [], totalSavings: 0,
       pricing: { subtotalAfterAutomaticDiscount: 99 * quantity, finalSubtotal: 99 * quantity, couponDiscountTotal: 0 },
       lineDetails: [{
-        variantId: "test-variant", productId: "test-product", productName: "Artificial Flower Bouquet",
+        variantId: "test-variant", productId: "test-product", productName: "Artificial Flower Bouquet", productSlug: "artificial-flower-bouquet",
         variantName: "Standard", quantity, thumbnailUrl: null, originalUnitPrice: null,
         effectiveUnitPrice: 99, sellingUnitPrice: 99, discountPercent: 0, savingsAmount: 0, lineTotal: 99 * quantity,
       }],
     } } });
   });
   await page.goto("/cart");
+  await expect(page.getByRole("link", { name: "Artificial Flower Bouquet" })).toHaveAttribute("href", "/products/artificial-flower-bouquet");
   const increment = page.getByRole("button", { name: "Increase quantity of Artificial Flower Bouquet" });
   await expect(increment).toBeVisible();
   expect((await increment.boundingBox())?.width).toBeGreaterThanOrEqual(44);
@@ -298,6 +466,13 @@ test("mobile cart keeps checkout and quantity controls clear of the bottom bar",
   const action = page.locator('main a[href="/checkout"]');
   await expect(action).toBeVisible();
   await expect(action.locator("..")).toContainText("₹198");
+  const navbarRow = page.getByRole("banner").locator(":scope > div").first();
+  const { paddingLeft, paddingRight } = await navbarRow.evaluate((element) => {
+    const style = getComputedStyle(element);
+    return { paddingLeft: style.paddingLeft, paddingRight: style.paddingRight };
+  });
+  await expect(action.locator("..")).toHaveCSS("padding-left", paddingLeft);
+  await expect(action.locator("..")).toHaveCSS("padding-right", paddingRight);
   await expect(page.getByRole("navigation", { name: "Customer mobile navigation" }).getByRole("link", { name: /Cart/ })).toHaveAttribute("aria-current", "page");
   for (const locale of ["en", "te"]) {
     if (locale === "te") await page.getByRole("button", { name: "Switch language to Telugu" }).click();
@@ -307,6 +482,45 @@ test("mobile cart keeps checkout and quantity controls clear of the bottom bar",
       const checkout = await action.boundingBox();
       expect(checkout!.y + checkout!.height).toBeLessThanOrEqual(nav!.y);
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+    }
+  }
+});
+
+test("checkout actions sit side by side and stay compact on desktop", async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem("slc-cart-v1", JSON.stringify({
+      items: [{ variantId: "test-variant", quantity: 1 }],
+      couponCode: null,
+    }));
+  });
+  await page.route("**/api/v1/cart/validate", (route) => route.fulfill({
+    json: { success: true, data: {
+      issues: [], totalSavings: 0,
+      pricing: { finalSubtotal: 99 }, delivery: { deliveryCharge: 0 }, grandTotal: 99,
+    } },
+  }));
+  await page.goto("/checkout");
+
+  const actions = page.getByRole("group", { name: "Checkout actions" });
+  const back = actions.getByRole("link", { name: "Back to cart" });
+  const send = actions.getByRole("button", { name: "Send Order on WhatsApp" });
+  await expect(back).toHaveAttribute("href", "/cart");
+  await expect(send).toBeEnabled();
+
+  for (const width of [320, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await actions.scrollIntoViewIfNeeded();
+    const backBox = (await back.boundingBox())!;
+    const sendBox = (await send.boundingBox())!;
+    expect(backBox.y).toBeCloseTo(sendBox.y, 0);
+    expect(backBox.x + backBox.width).toBeLessThan(sendBox.x);
+    expect(sendBox.height).toBeGreaterThanOrEqual(44);
+
+    if (width === 320) {
+      const nav = (await page.getByRole("navigation", { name: "Customer mobile navigation" }).boundingBox())!;
+      expect(sendBox.y + sendBox.height).toBeLessThanOrEqual(nav.y);
+    } else {
+      expect(sendBox.width).toBeLessThan(((await actions.boundingBox())!).width / 2);
     }
   }
 });

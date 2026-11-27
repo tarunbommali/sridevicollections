@@ -1,19 +1,23 @@
-# Implementation plan
-| Phase | Deliverables | Exit gate |
-|---|---|---|
-| 1 Foundation | Next.js, TS, Tailwind, shadcn, env validation, CI, test setup | Build/lint/typecheck |
-| 2 Database/auth | 18-table migrations, seed, RLS, admin login | Guest denial and DB tests |
-| 3 Catalogue admin | Categories, products, variants, publish/archive | Validated CRUD |
-| 4 Images | Signed upload, crop/compress, primary/reorder, cleanup | Asset verification tests |
-| 5 Inventory | Atomic stock RPC, history, expiry, combos | Concurrency/idempotency tests |
-| 6 Pricing | Central pricing, discounts, coupons, scheduled announcements, comparisons | Pricing tests and public announcement visibility checks |
-| 7 Storefront | Catalogue, search, filters, details | Responsive browsing |
-| 8 Checkout | Local cart, delivery, WhatsApp, ordering toggle, browser-local send confirmation | Server revalidation, pending recovery, one-time cart update |
-| 9 Bulk | Excel/CSV preview/commit, exports, bulk images | SKU and audit tests |
-| 10 Analytics | Dashboard, actual/estimated revenue, valuation | No double counting |
-| 11 QA | Telugu, accessibility, security, performance, E2E | Release gate |
-| 12 Launch | Infrastructure, verified stock, UAT, smoke tests | Owner approval |
-For each phase: inspect repo, plan, implement smallest complete feature, test, review diff, report actual results. Resolve technical proposals before Phase 1. No production changes without explicit authorization.
+# Implementation and release plan
 
-## Status and contract
-Planning specification, not implemented software. User-approved business scope takes precedence. Technical defaults in this consolidated edition are proposals: 20 products/page, 50 cart lines, 500 import rows, React Context + useReducer, ExcelJS + PapaParse, versioned /api/v1 routes, Supabase publishable key. Confirm these before coding. Never invent inventory, prices, contact details or delivery fees.
+The following areas exist in the repository. Release gates apply separately to each target environment.
+
+| Area | Implemented | Release verification |
+|---|---|---|
+| Foundation | Next.js, strict TypeScript, Tailwind, Zod, CI and automated test tooling | Lint, typecheck, tests and production build |
+| Data and authentication | Supabase migrations, seeds, manual admin provisioning, RLS and public projections | Check target migration history and verify guest, inactive and active admin access |
+| Catalogue and media | Products and variants, lifecycle, image registration, replacement, ordering and cleanup jobs | Owner verifies inventory, photos and cleanup scheduling in the target environment |
+| Inventory and analytics | Manual audited adjustments, opening counts, optimistic count corrections, combo deductions, revenue and valuation | Disposable DB tests for concurrency and retries, owner reconciliation |
+| Promotions | Automatic discounts, coupons with limits, price comparisons and scheduled announcements | Validate discount boundaries, coupon eligibility and public visibility |
+| Storefront | Bilingual navigation, responsive grid and detail layout, search, gallery, related products and information pages | Mobile and desktop smoke tests and owner review of policy copy |
+| Cart and checkout | Local cart, short validation-preview reuse, fulfillment choices, WhatsApp draft and browser-local confirmation | Test revalidation, delivery, pending recovery and one-time cart updates |
+| Spreadsheets | CSV/XLSX preview, explicit commit, SKU upsert and export | Verify draft import and safe retry against disposable data |
+
+## Release sequence
+
+1. Validate the candidate build and review migrations against the intended environment.
+2. Run relevant [automated tests and SQL checks](TEST_CASES.md) and record the results independently of owner acceptance.
+3. Review real prices, stock, store contact details, policy copy, delivery fees, private QR and the ordering toggle.
+4. Obtain owner approval for production changes. Follow the [deployment runbook](DEPLOYMENT.md) and smoke-test the approved target.
+
+Current defaults include 20 products per catalogue page, 50 cart lines and 500 spreadsheet rows. See [API design](API_DESIGN.md) for limits and the [business rules](BUSINESS_RULES.md) for ordering and inventory behavior.

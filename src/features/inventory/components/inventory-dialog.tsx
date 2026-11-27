@@ -22,7 +22,7 @@ export function InventoryDialog({ title, onClose, busy, children }: {
   return (
     <dialog ref={dialog} aria-labelledby="inventory-dialog-title"
       onCancel={(event) => { event.preventDefault(); if (!busy) onClose(); }}
-      className="fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-1.5rem)] max-w-lg overflow-y-auto rounded-xl border border-border bg-card p-4 text-card-foreground backdrop:bg-black/40 sm:p-5">
+      className="fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-1.5rem)] max-w-lg overflow-y-auto rounded-xl border border-border bg-card p-4 text-card-foreground backdrop:bg-overlay/40 sm:p-5">
       <header className="mb-3 flex items-center justify-between gap-2">
         <h2 id="inventory-dialog-title" className="text-lg font-semibold">{title}</h2>
         <Button type="button" variant="ghost" size="icon" className="shrink-0 rounded-md"

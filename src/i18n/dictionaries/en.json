@@ -78,19 +78,40 @@
     "inStockOnly": "In stock only",
     "soldOut": "Sold out",
     "addToCart": "Add to Cart",
+    "addProductToCart": "Add {product} to cart",
+    "variantForProduct": "Variant for {product}",
+    "discountPercent": "{percent}% off",
+    "lowStock": "Only {count} left",
+    "productCountOne": "{count} product",
+    "productCountMany": "{count} products",
     "inCart": "In cart",
     "addedToCart": "Added to cart.",
     "cartFull": "Your cart is full.",
     "noImage": "No image",
     "checkout": "Proceed to Checkout"
   },
+  "checkout": {
+    "actions": "Checkout actions",
+    "backToCart": "Back to cart",
+    "sendOrder": "Send Order on WhatsApp",
+    "preparing": "Preparing WhatsApp Message...",
+    "reviewConfirmation": "Review WhatsApp confirmation"
+  },
   "product": {
+    "gallery": "Product images",
+    "imagePosition": "Photo {current} of {total}",
     "qty": "Qty",
     "noImageAvailable": "No image available",
     "shareProduct": "Share product",
+    "linkCopied": "Product link copied.",
+    "shareUnavailable": "Couldn’t share this product.",
     "productDetails": "Product Details",
     "pickupOrdering": "Pickup & WhatsApp Ordering",
-    "relatedProducts": "Related Products"
+    "saveAmount": "Save {amount}",
+    "relatedProducts": "Similar products",
+    "featuredProducts": "Featured products",
+    "discoverProducts": "Discover more",
+    "viewMoreProducts": "View more"
   },
   "common": {
     "loading": "Loading...",

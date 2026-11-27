@@ -215,7 +215,7 @@ export function ImageUploader({
           {images.map((image, index) => (
             <div
               key={image.id}
-              className="flex flex-col justify-between gap-3 rounded-lg border border-border bg-white p-3"
+              className="flex flex-col justify-between gap-3 rounded-lg border border-border bg-card p-3"
             >
               <div className="relative aspect-square overflow-hidden rounded-md bg-muted">
                 {/* eslint-disable-next-line @next/next/no-img-element */}

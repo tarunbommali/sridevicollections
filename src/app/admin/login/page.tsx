@@ -29,7 +29,7 @@ export default async function AdminLoginPage() {
 
       <Link
         href="/"
-        className="inline-flex min-h-11 items-center justify-center rounded-lg border border-border bg-white px-4 py-2 text-sm font-medium text-foreground transition-colors hover:bg-accent"
+        className="inline-flex min-h-11 items-center justify-center rounded-lg border border-border bg-card px-4 py-2 text-sm font-medium text-foreground transition-colors hover:bg-accent"
       >
         Back to Storefront
       </Link>

@@ -33,6 +33,7 @@ export interface ValidatedCartResponse {
     variantId: string;
     productId: string;
     productName: string;
+    productSlug: string | null;
     variantName: string;
     sku: string;
     quantity: number;
@@ -99,7 +100,7 @@ export async function validateCartOnServer(
       ? await Promise.all([
           supabase
             .from("products")
-            .select("id, name, category_id, type, status, requires_expiry")
+            .select("id, name, slug, category_id, type, status, requires_expiry")
             .in("id", productIds)
             .eq("status", "published"),
           supabase
@@ -290,6 +291,7 @@ export async function validateCartOnServer(
       variantId: line.variantId,
       productId: line.productId,
       productName: meta.productName,
+      productSlug: productMap.get(line.productId)?.slug ?? null,
       variantName: meta.variantName,
       sku: meta.sku,
       quantity: line.quantity,

@@ -78,7 +78,7 @@ export function MobileSearch({ initialQuery }: { initialQuery?: string }) {
       <div className="flex items-center rounded-[10px] border border-border bg-background focus-within:border-primary focus-within:ring-1 focus-within:ring-primary">
         <button type="submit" aria-label={shopping.search}
           className="grid size-11 shrink-0 place-items-center rounded-l-[10px] text-primary focus-visible:outline-2 focus-visible:outline-primary">
-          <Search aria-hidden="true" className="size-5" />
+          <Search aria-hidden="true" className="size-[22px]" />
         </button>
         <input ref={input} type="search" aria-label={shopping.search} placeholder={`${shopping.search}...`}
           value={query} maxLength={120} enterKeyHint="search" autoComplete="off"
@@ -108,10 +108,10 @@ export function MobileSearch({ initialQuery }: { initialQuery?: string }) {
     <button type="button" aria-label={shopping.search} aria-haspopup="dialog"
       className="grid size-11 shrink-0 place-items-center rounded-md text-primary focus-visible:outline-2 focus-visible:outline-primary md:hidden"
       onClick={() => { dialog.current?.showModal(); input.current?.focus(); }}>
-      <Search aria-hidden="true" className="size-5" />
+      <Search aria-hidden="true" className="size-[22px]" />
     </button>
     <dialog ref={dialog} aria-label={shopping.search} onClose={() => setActive(false)}
-      className="fixed inset-x-0 top-0 m-0 max-h-dvh w-full max-w-none border-b border-border bg-card px-4 py-3 text-foreground backdrop:bg-black/35 md:hidden">
+      className="fixed inset-x-0 top-0 m-0 max-h-dvh w-full max-w-none border-b border-border bg-card px-4 py-3 text-foreground backdrop:bg-overlay/35 md:hidden">
       <div className="flex items-start gap-2">
         <button type="button" aria-label={closeLabel} onClick={close}
           className="grid size-11 shrink-0 place-items-center rounded-md text-primary focus-visible:outline-2 focus-visible:outline-primary">

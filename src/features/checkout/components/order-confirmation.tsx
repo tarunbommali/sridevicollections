@@ -169,12 +169,12 @@ export function OrderConfirmationProvider({ children }: { children: ReactNode })
   return <OrderContext.Provider value={{ pending, resume: () => setOpen(true), begin }}>
     {pending && !open && <div className="flex justify-center border-b border-border bg-card px-3 py-1">
       <Button type="button" variant="ghost" onClick={() => setOpen(true)}
-        className="normal-case tracking-normal text-[#15803d]">Confirm WhatsApp order</Button>
+        className="normal-case tracking-normal text-success-text">Confirm WhatsApp order</Button>
     </div>}
     {children}
     {open && order && <dialog ref={dialog} aria-labelledby="order-confirmation-title"
       onCancel={(event) => { event.preventDefault(); setOpen(false); }}
-      className="fixed inset-0 m-auto max-h-[calc(100dvh-1.5rem)] w-[calc(100%-1.5rem)] max-w-md overflow-y-auto rounded-xl border border-border bg-card p-4 text-foreground backdrop:bg-black/40 sm:p-6">
+      className="fixed inset-0 m-auto max-h-[calc(100dvh-1.5rem)] w-[calc(100%-1.5rem)] max-w-md overflow-y-auto rounded-xl border border-border bg-card p-4 text-foreground backdrop:bg-overlay/40 sm:p-6">
       <header className="mb-2 flex items-center justify-between gap-2">
         <h2 id="order-confirmation-title" className="text-lg font-semibold">{pending ? "Did you send your order?" : "Order message sent!"}</h2>
         <Button type="button" variant="ghost" size="icon" aria-label="Close confirmation" onClick={() => setOpen(false)}>
@@ -194,7 +194,7 @@ export function OrderConfirmationProvider({ children }: { children: ReactNode })
           <Button type="button" variant="outline" disabled={!hydrated} onClick={() => resolve("cancelled")}>No, I cancelled the order</Button>
           <p className="text-xs text-muted-foreground">This records your choice here. A message already sent to the store stays in WhatsApp.</p>
           {draft && <div className="flex flex-wrap items-center justify-between gap-x-3">
-            <a href={draft.url} target="_blank" rel="noopener noreferrer" className="flex min-h-11 items-center text-sm font-medium text-[#15803d] underline">Open WhatsApp again</a>
+            <a href={draft.url} target="_blank" rel="noopener noreferrer" className="flex min-h-11 items-center text-sm font-medium text-success-text underline">Open WhatsApp again</a>
             <Button type="button" variant="ghost" className="px-2 normal-case tracking-normal" onClick={async () => {
               try { await navigator.clipboard.writeText(draft.message); setCopied("copied"); }
               catch { setCopied("manual"); }

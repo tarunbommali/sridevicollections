@@ -1,4 +1,9 @@
+
 @import "tailwindcss";
+
+/* =========================
+   1. Brand fonts
+========================= */
 
 @font-face {
   font-family: "Bodoni Moda";
@@ -8,134 +13,396 @@
   font-display: swap;
 }
 
-.storefront-wordmark {
-  font-family: "Bodoni Moda", Georgia, serif;
-}
+/* =========================
+   2. Design tokens
+========================= */
 
 :root {
-  --background: #fff9f5;
-  --foreground: #1f161a;
-  --card: #ffffff;
-  --card-foreground: #1f161a;
-  --primary: #9d174d;
-  --primary-foreground: #ffffff;
-  --secondary: #fce7f3;
-  --secondary-foreground: #831843;
-  --muted: #f5ebe6;
-  --muted-foreground: #6b5b63;
-  --accent: #fdf2f8;
-  --accent-foreground: #9d174d;
-  --destructive: #dc2626;
-  --destructive-foreground: #ffffff;
-  --border: #eadcd6;
-  --whatsapp: #15803d;
+  /* 60-30-10 color system */
+  --background: #FCF8F4;
+  --secondary: #F3E5E2;
+  --primary: #99144D;
+
+  /* Surfaces */
+  --card: #FFFFFF;
+  --muted: #F7EFEB;
+  --accent: #F3E5E2;
+
+  /* Typography */
+  --foreground: #241C20;
+  --muted-foreground: #66565C;
+
+  /* Brand */
+  --primary-hover: #7D103E;
+  --gold: #B88A44;
+
+  /* Borders and focus */
+  --border: #E8D8D3;
+  --ring: #99144D;
+
+  /* Status colors */
+  --success: #16794A;
+  --success-text: #12653E;
+  --success-background: #E7F5EC;
+
+  --destructive: #B42318;
+  --destructive-background: #FDECEA;
+
+  --warning: #855B18;
+  --warning-background: #FFF4D9;
+
+  --whatsapp: #128C7E;
+  --overlay: #241C20;
+
+  /* Foreground colors */
+  --card-foreground: var(--foreground);
+  --primary-foreground: #FFFFFF;
+  --secondary-foreground: var(--foreground);
+  --accent-foreground: var(--foreground);
+  --destructive-foreground: #FFFFFF;
+
+  /* Component sizes */
+  --header-height: 64px;
+  --bottom-nav-height: 64px;
+  --control-height: 44px;
+  --container-width: 1280px;
+
+  /* Border radius */
+  --radius-control: 8px;
+  --radius-card: 12px;
+  --radius-banner: 16px;
+
+  accent-color: var(--primary);
 }
+
+/* =========================
+   3. Tailwind CSS v4 theme
+========================= */
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
+
   --color-card: var(--card);
   --color-card-foreground: var(--card-foreground);
+
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
+  --color-primary-hover: var(--primary-hover);
+
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--secondary-foreground);
+
   --color-muted: var(--muted);
   --color-muted-foreground: var(--muted-foreground);
+
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
+
+  --color-border: var(--border);
+  --color-ring: var(--ring);
+  --color-gold: var(--gold);
+
+  --color-success: var(--success);
+  --color-success-text: var(--success-text);
+  --color-success-background: var(--success-background);
+
   --color-destructive: var(--destructive);
   --color-destructive-foreground: var(--destructive-foreground);
-  --color-border: var(--border);
+  --color-destructive-background: var(--destructive-background);
+
+  --color-warning: var(--warning);
+  --color-warning-background: var(--warning-background);
+
   --color-whatsapp: var(--whatsapp);
-  --font-sans: "Inter", "Noto Sans Telugu", system-ui, -apple-system, sans-serif;
+  --color-overlay: var(--overlay);
+
+  --font-sans: "Inter", "Noto Sans Telugu",
+    system-ui, -apple-system, sans-serif;
+
+  --font-brand: "Bodoni Moda", Georgia, serif;
 }
+
+/* =========================
+   4. Global base styles
+========================= */
 
 body {
   background: var(--background);
   color: var(--foreground);
   font-family: var(--font-sans);
-  font-size: 16px;
-  line-height: 1.4;
+  font-size: 1rem;
+  line-height: 1.5;
 }
 
-/* Scale storefront text between narrow phones and wide desktops. */
+input::placeholder,
+textarea::placeholder {
+  color: var(--muted-foreground);
+}
+
+:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 3px;
+}
+
+@utility storefront-container {
+  width: 100%;
+  max-width: var(--container-width);
+  margin-inline: auto;
+  padding-inline: 16px;
+
+  @variant lg {
+    padding-inline: 24px;
+  }
+}
+
+@utility shop-layout {
+  display: grid;
+  gap: 12px;
+
+  @variant lg {
+    grid-template-columns: 220px minmax(0, 1fr);
+    gap: 24px;
+  }
+
+  @variant xl {
+    grid-template-columns: 240px minmax(0, 1fr);
+    gap: 32px;
+  }
+}
+
+@utility shop-product-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+
+  @variant sm {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+  }
+
+  @variant lg {
+    grid-template-columns: repeat(3, minmax(0, 250px));
+    gap: 16px;
+  }
+
+  @variant xl {
+    grid-template-columns: repeat(4, minmax(0, 250px));
+  }
+}
+
+@utility product-detail-layout {
+  display: grid;
+  gap: 20px;
+
+  @variant lg {
+    grid-template-columns: min(45%, 520px) minmax(0, 1fr);
+    gap: 40px;
+  }
+
+  @variant xl {
+    gap: 48px;
+  }
+}
+
+/* =========================
+   5. Storefront typography
+========================= */
+
 .storefront {
-  --text-xs: clamp(0.75rem, 0.73rem + 0.1vw, 0.8125rem);
-  --text-sm: clamp(0.8125rem, 0.78rem + 0.15vw, 0.9375rem);
-  --text-base: clamp(1rem, 0.97rem + 0.12vw, 1.0625rem);
-  --text-lg: clamp(1.0625rem, 1rem + 0.28vw, 1.25rem);
-  --text-xl: clamp(1.125rem, 1.02rem + 0.45vw, 1.375rem);
-  --text-2xl: clamp(1.3125rem, 1.14rem + 0.75vw, 1.625rem);
-  --text-3xl: clamp(1.625rem, 1.4rem + 1vw, 2rem);
-  --text-4xl: clamp(1.875rem, 1.55rem + 1.4vw, 2.5rem);
+  --text-xs: 0.75rem;
+
+  --text-sm: clamp(
+    0.8125rem,
+    0.78rem + 0.15vw,
+    0.875rem
+  );
+
+  --text-base: clamp(
+    0.875rem,
+    0.84rem + 0.15vw,
+    1rem
+  );
+
+  --text-lg: clamp(
+    1rem,
+    0.95rem + 0.25vw,
+    1.125rem
+  );
+
+  --text-xl: clamp(
+    1.125rem,
+    1.05rem + 0.35vw,
+    1.25rem
+  );
+
+  --text-2xl: clamp(
+    1.25rem,
+    1.1rem + 0.6vw,
+    1.5rem
+  );
+
+  --text-3xl: clamp(
+    1.5rem,
+    1.3rem + 0.8vw,
+    1.875rem
+  );
+
+  --text-4xl: clamp(
+    1.875rem,
+    1.6rem + 1.25vw,
+    2.5rem
+  );
+
   --storefront-control-size: var(--text-sm);
-  --storefront-badge-size: clamp(0.625rem, 0.6rem + 0.1vw, 0.75rem);
+  --storefront-badge-size: 0.75rem;
+
   font-size: var(--text-base);
 }
 
-.storefront .type-h1 { font-size: clamp(1.75rem, 1.35rem + 1.75vw, 3rem); }
-.storefront .type-h2 { font-size: clamp(1.5rem, 1.2rem + 1.5vw, 2.625rem); }
-.storefront .type-h3 { font-size: var(--text-2xl); }
-.storefront .type-h4 { font-size: var(--text-2xl); }
-.storefront .type-h5 { font-size: var(--text-xl); }
-.storefront .type-h6,
-.storefront .type-body-l { font-size: var(--text-lg); }
-.storefront .type-body-s,
-.storefront .type-label { font-size: var(--text-sm); }
-.storefront .type-nav { font-size: var(--text-base); }
+/* Brand wordmark */
+
+.storefront-wordmark {
+  font-family: var(--font-brand);
+}
+
+/* Hero heading */
+
+.type-hero {
+  font-family: var(--font-brand);
+  font-size: clamp(1.875rem, 1.5rem + 1.6vw, 3rem);
+  font-weight: 500;
+  line-height: 1.12;
+  color: var(--primary);
+}
+
+/* Heading hierarchy */
+
+.type-h1 {
+  font-size: clamp(1.625rem, 1.4rem + 1vw, 2.25rem);
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.type-h2 {
+  font-size: clamp(1.25rem, 1.1rem + 0.65vw, 1.75rem);
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.type-h3 {
+  font-size: clamp(1.125rem, 1rem + 0.5vw, 1.5rem);
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.type-h4 {
+  font-size: clamp(1rem, 0.9rem + 0.4vw, 1.25rem);
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.type-h5 {
+  font-size: clamp(0.9375rem, 0.88rem + 0.25vw, 1.125rem);
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+.type-h6 {
+  font-size: clamp(0.875rem, 0.83rem + 0.2vw, 1rem);
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+/* Body and navigation */
+
+.type-body-l {
+  font-size: 1rem;
+  line-height: 1.6;
+}
+
+.type-body-s {
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+.type-label {
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+.type-nav {
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.3;
+}
+
+/* Product typography */
+
+.type-product-title {
+  font-size: clamp(0.875rem, 0.82rem + 0.25vw, 1rem);
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+.type-product-detail-title {
+  font-size: clamp(1.375rem, 1.2rem + 0.75vw, 1.875rem);
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.type-price {
+  font-size: clamp(1.125rem, 1.05rem + 0.3vw, 1.25rem);
+  font-weight: 600;
+  color: var(--primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.type-bottom-nav {
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1.2;
+}
+
+/* =========================
+   6. Responsive tokens
+========================= */
+
+@media (min-width: 768px) {
+  :root {
+    --header-height: 76px;
+  }
+
+  .type-nav {
+    font-size: 1rem;
+  }
+}
+
+/* =========================
+   7. Loading animation
+========================= */
 
 @media (prefers-reduced-motion: no-preference) {
   .storefront-shimmer {
-    background-image: linear-gradient(105deg, transparent 35%, rgb(255 255 255 / 75%) 50%, transparent 65%);
+    background-image: linear-gradient(
+      105deg,
+      transparent 35%,
+      color-mix(in srgb, var(--card) 75%, transparent) 50%,
+      transparent 65%
+    );
+
     background-size: 220% 100%;
     animation: storefront-shimmer 1.6s linear infinite;
   }
 }
 
 @keyframes storefront-shimmer {
-  from { background-position: 100% 0; }
-  to { background-position: -100% 0; }
-}
+  from {
+    background-position: 100% 0;
+  }
 
-/* Cartelle typography scale */
-.type-h1 {
-  font-size: clamp(2rem, 4vw, 3rem);
-  line-height: 1.2;
-}
-.type-h2 {
-  font-size: clamp(1.75rem, 3.5vw, 2.625rem);
-  line-height: 1.2;
-}
-.type-h3 {
-  font-size: clamp(1.5rem, 2.5vw, 2rem);
-  line-height: 1.3;
-}
-.type-h4 {
-  font-size: 1.625rem;
-  line-height: 1.4;
-}
-.type-h5 {
-  font-size: 1.375rem;
-  line-height: 1.4;
-}
-.type-h6 {
-  font-size: 1.25rem;
-  line-height: 1.4;
-}
-.type-body-l {
-  font-size: 1.125rem;
-  line-height: 1.4;
-}
-.type-body-s {
-  font-size: 0.875rem;
-  line-height: 1.5;
-}
-.type-label {
-  font-size: 0.8125rem;
-  line-height: 1.2;
-}
-.type-nav {
-  font-size: 1rem;
-  line-height: 1.2;
+  to {
+    background-position: -100% 0;
+  }
 }

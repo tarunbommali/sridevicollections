@@ -12,7 +12,7 @@ export default async function CheckoutPage() {
   ]);
 
   return (
-    <StorefrontShell location={store?.address} whatsappNumber={store?.whatsapp_number}>
+    <StorefrontShell location={store?.address} showFooter={false}>
       <div className="space-y-6">
         <h1 className="text-2xl font-bold text-foreground">
           WhatsApp Checkout

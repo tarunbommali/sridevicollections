@@ -1,9 +1,10 @@
-# Supabase Migrations & Launch Setup
+# Supabase setup and verification
 
-## 1. Apply Migrations
+Use a development or disposable project for schema setup and SQL checks. The ordered files in [`migrations/`](migrations/) define the schema.
 
-Promotions require `20261127060503_promotional_announcements.sql`. It adds scheduled announcements, a coupon discount cap, and an admin-only coupon save function that updates targets atomically. Run `psql -v ON_ERROR_STOP=1 -f tests/integration/promotions.sql` against a disposable database to check scheduling, permissions, and target rollback.
-Run the SQL files in `supabase/migrations/` in exact filename order, either via Supabase CLI:
+## Apply migrations
+
+Link the intended development project, review the dry run, then apply the reviewed migrations.
 
 ```bash
 npx supabase login
@@ -12,14 +13,13 @@ npx supabase db push --remote --dry-run
 npx supabase db push --remote
 ```
 
-or by running each file in order inside the Supabase SQL Editor.
+If applying migrations through the SQL Editor, run the files in filename order and verify the project’s recorded migration history before later CLI use. The recent migrations cover product import with separate selling price and MRP, variant management, counted stock, and promotions with coupon caps. See [Database design](../docs/DATABASE_DESIGN.md) and the [deployment runbook](../docs/DEPLOYMENT.md).
 
-With all migrations applied to a disposable local database, verify the import transaction with `psql -v ON_ERROR_STOP=1 -f tests/integration/product-import.sql` and opening stock and corrections with `psql -v ON_ERROR_STOP=1 -f tests/integration/counted-stock.sql`. The inventory page requires the `counted_stock` migration for opening stock and corrections.
+## Provision an admin
 
-## 2. Provision Initial Admin
-1. Disable public signups in Supabase Auth settings.
-2. Create the admin user in **Authentication -> Users**.
-3. Insert the matching active profile row in SQL Editor:
+1. Disable public signup in the target project’s Auth settings.
+2. Create the administrator in **Authentication → Users**.
+3. Insert or activate the corresponding profile using the user’s actual Auth UUID.
 
 ```sql
 insert into public.admin_profiles (id, full_name, is_active)
@@ -27,8 +27,19 @@ values ('<AUTH_USER_UUID>', 'Store Owner', true)
 on conflict (id) do update set is_active = true;
 ```
 
-## 3. Owner UAT & Launch Checklist
-- [ ] Verify physical stock counts and prices (import as `draft`, review, then publish).
-- [ ] Configure real WhatsApp number, store hours, and delivery zones in `/admin/settings`.
-- [ ] Upload private payment QR via `/api/v1/admin/settings/payment-qr` (authenticated Cloudinary delivery).
-- [ ] Verify `ordering_enabled` remains `false` until owner UAT passes, then enable ordering.
+Verify that the active admin can sign in and that guest and inactive access are denied. Configure the application with the project URL and publishable key. Keep server credentials out of browser environment variables.
+
+## Verify database behavior
+
+Run the standalone SQL tests from the repository root against a disposable database with the full migration chain. Set `TEST_DATABASE_URL` to that disposable target.
+
+```bash
+psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/integration/variant-management.sql
+psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/integration/counted-stock.sql
+psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/integration/product-import.sql
+psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/integration/promotions.sql
+```
+
+## Owner acceptance
+
+Verify product stock, prices and expiry before publishing. Configure WhatsApp, fulfillment and delivery zones in **Settings**. Verify the public contact, address and hours against the store records. Confirm private QR delivery and keep ordering disabled until the owner signs off. Follow the [release checklist](../docs/DEPLOYMENT.md) before operating on production.

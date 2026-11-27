@@ -51,6 +51,9 @@ it("retries validation without losing form data, confirms a changed price, and a
   render(<CartProvider><OrderConfirmationProvider><CheckoutView zones={[]} pickupEnabled homeDeliveryEnabled={false} orderingEnabled /></OrderConfirmationProvider></CartProvider>);
 
   const phone = await screen.findByRole("textbox", { name: /WhatsApp \/ Mobile Number/ });
+  const actions = screen.getByRole("group", { name: "Checkout actions" });
+  expect(within(actions).getByRole("link", { name: "Back to cart" })).toHaveAttribute("href", "/cart");
+  expect(within(actions).getByRole("button", { name: "Send Order on WhatsApp" })).toBeDisabled();
   fireEvent.change(phone, { target: { value: "1234567890" } });
   expect(await screen.findByRole("alert")).toHaveTextContent("We couldn’t check your cart");
   fireEvent.click(screen.getByRole("button", { name: "Try again" }));
@@ -58,6 +61,7 @@ it("retries validation without losing form data, confirms a changed price, and a
   expect(phone).toHaveValue("1234567890");
   fireEvent.click(screen.getByRole("button", { name: "Send Order on WhatsApp" }));
   expect(await screen.findByText("Price updated. Review the total.")).toBeVisible();
+  expect(actions.parentElement).toContainElement(screen.getByRole("alert"));
   fireEvent.click(screen.getByRole("button", { name: "Send Order on WhatsApp" }));
   expect(JSON.parse(fetch.mock.calls[3][1].body).acknowledgedTotal).toBe(130);
   expect(await screen.findByRole("link", { name: "Open WhatsApp again" })).toHaveAttribute("href", expect.stringContaining("https://wa.me/123?text="));
@@ -120,6 +124,8 @@ it("restores pending confirmation, preserves the cart on cancellation, and remov
   expect(new URL(String(open.mock.calls[0][0])).searchParams.get("text")).toContain(reference);
   expect(localStorage.getItem(ORDERS_KEY)).not.toContain("1234567890");
   fireEvent.click(within(pending).getByRole("button", { name: "Close confirmation" }));
+  expect(within(screen.getByRole("group", { name: "Checkout actions" }))
+    .getByRole("button", { name: "Review WhatsApp confirmation" })).toHaveAttribute("type", "button");
   expect(snapshots()[0].status).toBe("pending");
   expect(JSON.parse(localStorage.getItem(CART_STORAGE_KEY)!).items).toEqual(cartItems);
   initial.unmount();

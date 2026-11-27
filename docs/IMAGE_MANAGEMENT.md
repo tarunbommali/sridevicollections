@@ -1,12 +1,24 @@
 # Image management
-Cloudinary signed direct upload, Supabase metadata. Camera/gallery, multi-select, crop, rotate, compress, preview, progress, retry, primary, reorder, replace, delete, variant association and bulk SKU mapping.
-Original max 20 MB; processed max 1 MB; max dimension 1200; target 200–350 KB; quality .8; JPEG/PNG/WebP; reject SVG and executable formats. HEIC only if supported. Strip EXIF; preserve aspect ratio; no upscale. Use browser-image-compression and react-easy-crop if approved.
-## Flow
-Admin authorization → create short-lived upload session → signed browser upload → server verifies asset ID, expected public ID, format, size and purpose → transactional attachment. Same finalize retry returns existing result; conflicting payload rejected. Max four images across product/variants. First image primary; deletion promotes next; variant fallback primary. Replace only after new asset verified; queue old deletion. Archive preserves assets.
-## Bulk
-Filename SLC-001_01.jpg; preview mappings, flag duplicates and unknown SKU, manual mapping or skip. Proposed batch 50, upload concurrency 3, compression 2. Preserve existing images and enforce limit.
-## Cleanup and privacy
-Daily cleanup of app-managed unreferenced assets after 24h grace; retry transient failures, proposed five attempts. Private QR uses authenticated delivery, not merely a private folder; lossless, one active asset, authorized access only. Product CDN widths 120/160/200/400/600/800/1200; avoid double optimization.
 
-## Status and contract
-Planning specification, not implemented software. User-approved business scope takes precedence. Technical defaults in this consolidated edition are proposals: 20 products/page, 50 cart lines, 500 import rows, React Context + useReducer, ExcelJS + PapaParse, versioned /api/v1 routes, Supabase publishable key. Confirm these before coding. Never invent inventory, prices, contact details or delivery fees.
+Product images use signed direct browser uploads to Cloudinary and authenticated registration of metadata in Supabase. Admins can upload, preview, choose the primary image, reorder, replace and delete product images. The metadata supports optional variant association.
+
+## Product image flow
+
+1. Select a JPEG, PNG or WebP file up to 20 MiB. The browser canvas preserves proportions, avoids upscaling and caps the longest edge at 1200 px. It re-encodes at quality 0.8, with a 1 MiB output limit. Re-encoding removes the original metadata.
+2. Request a short-lived upload signature for the product, or a replacement signature for an existing image. Upload the processed file directly to Cloudinary.
+3. Register the returned asset with the product. The server verifies the upload session, expected public ID, asset ID and media constraints using Cloudinary metadata. Registration enforces the four-image limit and handles retries.
+4. Replacement attaches the verified asset before queuing the previous asset for cleanup. Removing the primary photo promotes another image when available. Archiving preserves images and history.
+
+The editor handles one file per upload. The SKU filename mapper recognizes names such as `SLC-001_01.jpg` and checks duplicates and the product image limit. Spreadsheet `image_filename` values are variant references. They do not upload or attach media.
+
+## Storefront delivery
+
+Cards render square white frames with `object-contain`. Versioned Cloudinary product URLs use 240, 360, 540 and 720 px responsive candidates with automatic format and quality. The first shop product image loads eagerly and offscreen cards load lazily. Alternate card images load on mouse hover. A failed transformed URL falls back to the original source, then to a placeholder if needed.
+
+Product detail frames preserve the entire image and use the original source. At desktop widths, each gallery frame is square and capped at 520 px. At smaller widths, the gallery supports swiping and a photo count when more than one image exists.
+
+## Private QR and cleanup
+
+Private payment QR uses the Cloudinary authenticated delivery type and active-admin API access. The public store API excludes QR metadata. Admins share the QR manually after confirming the order.
+
+Replacement and deletion queue cleanup jobs. The repository exposes a bearer-protected POST endpoint that processes up to 20 eligible jobs and backs off on transient failures, stopping after five attempts. Verify the scheduler and database authorization in the target environment before relying on automatic cleanup. See [deployment](DEPLOYMENT.md) and [security](SECURITY.md).

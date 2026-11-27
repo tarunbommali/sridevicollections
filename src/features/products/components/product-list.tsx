@@ -116,13 +116,13 @@ export function ProductList({
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search by name, product SKU, or variant SKU"
             aria-label="Search products"
-            className="min-h-11 min-w-56 flex-1 rounded-lg border border-border bg-white px-3 text-sm"
+            className="min-h-11 min-w-56 flex-1 rounded-lg border border-border bg-card px-3 text-sm"
           />
           <select
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
             aria-label="Filter by status"
-            className="min-h-11 rounded-lg border border-border bg-white px-3 text-sm"
+            className="min-h-11 rounded-lg border border-border bg-card px-3 text-sm"
           >
             <option value="all">All statuses</option>
             <option value="draft">Draft</option>
@@ -134,7 +134,7 @@ export function ProductList({
             value={categoryFilter}
             onChange={(e) => setCategoryFilter(e.target.value)}
             aria-label="Filter by category"
-            className="min-h-11 max-w-full rounded-lg border border-border bg-white px-3 text-sm"
+            className="min-h-11 max-w-full rounded-lg border border-border bg-card px-3 text-sm"
           >
             <option value="">All categories</option>
             {categories.map((category) => (

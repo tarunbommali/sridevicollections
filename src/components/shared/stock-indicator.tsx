@@ -13,7 +13,7 @@ export function StockIndicator({
 }: StockIndicatorProps) {
   if (isExpired || availableStock <= 0) {
     return (
-      <span className="inline-flex rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium text-muted-foreground">
+      <span className="inline-flex rounded-full bg-destructive/10 px-2.5 py-0.5 text-xs font-medium text-destructive">
         Sold out
       </span>
     );
@@ -21,14 +21,14 @@ export function StockIndicator({
 
   if (availableStock <= lowStockThreshold) {
     return (
-      <span className="inline-flex rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-medium text-amber-800">
+      <span className="inline-flex rounded-full bg-warning/10 px-2.5 py-0.5 text-xs font-medium text-warning">
         Only {availableStock} left{sellingUnit ? ` (${sellingUnit})` : ""}
       </span>
     );
   }
 
   return (
-    <span className="inline-flex rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-medium text-emerald-800">
+    <span className="inline-flex rounded-full bg-success/10 px-2.5 py-0.5 text-xs font-medium text-success-text">
       {availableStock} in stock{sellingUnit ? ` (${sellingUnit})` : ""}
     </span>
   );

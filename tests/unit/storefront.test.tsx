@@ -9,6 +9,8 @@ import {
 } from "@/features/storefront/service";
 import { CartProvider } from "@/features/cart/cart-context";
 import { ProductCard } from "@/features/storefront/components/product-card";
+import { ProductDetailView } from "@/features/storefront/components/product-detail-view";
+import { ProductRecommendations } from "@/features/storefront/components/product-recommendations";
 import { PriceDisplay } from "@/components/shared/price-display";
 import { GET as getSearchSuggestions } from "@/app/api/v1/search-suggestions/route";
 
@@ -148,10 +150,81 @@ function makeCard(
 }
 
 describe("Phase 7 storefront catalogue", () => {
+  it("offers a focusable product row and a link to the recommended category", () => {
+    const items = [
+      makeCard({ id: "a", name: "Gift A" }),
+      makeCard({ id: "b", name: "Gift B" }),
+    ];
+    render(<CartProvider><ProductRecommendations kind="similar" items={items} categorySlug="gifts" /></CartProvider>);
+    const list = screen.getByRole("list", { name: "Similar products" });
+    expect(list).toHaveClass("snap-x", "overflow-x-auto");
+    expect(list).toHaveAttribute("tabindex", "0");
+    expect(screen.getAllByRole("listitem")).toHaveLength(2);
+    expect(screen.getByRole("link", { name: "View more" })).toHaveAttribute("href", "/shop?category=gifts");
+  });
+
+  it("puts a single variant discount and share button on the photo and only shows low-stock counts", () => {
+    const card = makeCard({ name: "Flower bouquet", price: 99, stock: 10 });
+    const discounted = { ...card.defaultVariant, originalPrice: 199 };
+    const lowStock = { ...card.defaultVariant, id: "low", name: "Small", availableStock: 3 };
+    const soldOut = { ...lowStock, id: "sold", name: "Large", availableStock: 0, isAvailable: false };
+    render(<CartProvider><ProductDetailView product={{
+      ...card, defaultVariant: discounted, variants: [discounted, lowStock, soldOut],
+      description: "Display indoors.", requiresExpiry: false, comparisons: [],
+      images: [{ id: "front", secureUrl: "/front.png", altText: "Flower bouquet", isPrimary: true }],
+    }} /></CartProvider>);
+
+    const badge = screen.getByText("50% off");
+    const gallery = badge.parentElement;
+    expect(gallery).toContainElement(screen.getByRole("img", { name: "Flower bouquet" }));
+    expect(gallery).toContainElement(screen.getByRole("button", { name: "Share product" }));
+    expect(screen.getAllByText("50% off")).toHaveLength(1);
+    expect(screen.getByText("₹199").tagName).toBe("S");
+    expect(screen.queryByText(/in stock|only \d+ left/i)).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Small" }));
+    expect(screen.getByText("Only 3 left")).toBeVisible();
+    expect(screen.queryByText("50% off")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Large" }));
+    expect(screen.queryByText(/only \d+ left/i)).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Sold out" })).toBeDisabled();
+  });
+
+  it("shows the gallery before product information and counts photos only in a swipeable gallery", () => {
+    const card = makeCard({ name: "Flower bouquet" });
+    const product = { ...card, description: "Display indoors.\nKeep dry.", requiresExpiry: false, comparisons: [],
+      images: [{ id: "front", secureUrl: "/front.png", altText: "Front view", isPrimary: true }],
+    };
+    const { rerender } = render(<CartProvider><ProductDetailView product={product} /></CartProvider>);
+    const single = screen.getByRole("img", { name: "Front view" });
+    expect(single).toHaveClass("object-contain");
+    expect(screen.queryByRole("region", { name: "Product images" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    expect(screen.getByText("Display indoors. Keep dry.").textContent).toBe(product.description);
+
+    rerender(<CartProvider><ProductDetailView product={{
+      ...product, description: "  ", images: [...product.images,
+        { id: "side", secureUrl: "/side.png", altText: "Side view", isPrimary: false }],
+    }} /></CartProvider>);
+    const gallery = screen.getByRole("region", { name: "Product images" });
+    expect(gallery).toHaveClass("max-lg:snap-x", "max-lg:overflow-x-auto", "lg:space-y-2");
+    expect(gallery).toHaveAttribute("tabindex", "0");
+    expect(screen.getByRole("status")).toHaveTextContent("Photo 1 of 2");
+    Object.defineProperty(gallery, "clientWidth", { value: 288 });
+    gallery.scrollLeft = 288;
+    fireEvent.scroll(gallery);
+    expect(screen.getByRole("status")).toHaveTextContent("Photo 2 of 2");
+    const pickup = screen.getByText("Pickup & WhatsApp Ordering");
+    expect(pickup.closest("details")).not.toHaveAttribute("open");
+    expect(gallery.compareDocumentPosition(screen.getByRole("heading", { name: card.name })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.queryByText("Product Details", { exact: true })).not.toBeInTheDocument();
+  });
+
   it("loads a resized card thumbnail and waits for a mouse before requesting the alternate", () => {
     const image = "https://res.cloudinary.com/demo/image/upload/v123/product.jpg";
     const product = makeCard({ primaryImageUrl: image, secondaryImageUrl: image.replace("product", "alternate") });
-    render(<CartProvider><ProductCard product={product} /></CartProvider>);
+    const { container } = render(<CartProvider><ProductCard product={product} /></CartProvider>);
     const thumbnail = screen.getByRole("img", { name: product.name });
     expect(thumbnail).toHaveAttribute("loading", "lazy");
     expect(thumbnail.getAttribute("srcset")).toContain("/c_scale,w_240/f_auto/q_auto/v123/product.jpg 240w");
@@ -159,20 +232,23 @@ describe("Phase 7 storefront catalogue", () => {
     expect(thumbnail).toHaveAttribute("src", image);
     expect(thumbnail).not.toHaveAttribute("srcset");
     const link = screen.getByRole("link", { name: new RegExp(product.name) });
+    const alternate = () => container.querySelector('img[src$="/alternate.jpg"]');
     fireEvent.pointerEnter(link, { pointerType: "touch" });
-    expect(screen.queryByAltText(`${product.name} alternate view`)).toBeNull();
+    expect(alternate()).toBeNull();
     fireEvent.pointerEnter(link, { pointerType: "mouse" });
-    expect(screen.getByAltText(`${product.name} alternate view`)).toBeInTheDocument();
+    expect(alternate()).toBeInTheDocument();
   });
   it("shows the MRP and percent off against the price the customer pays", () => {
-    const { rerender } = render(<PriceDisplay effectivePrice={90} basePrice={100} originalPrice={150} />);
+    const { rerender } = render(<PriceDisplay effectivePrice={90} basePrice={100} originalPrice={150} savingsLabel="Save {amount}" />);
     expect(screen.getByText("₹90")).toBeVisible();
     expect(screen.getByText("₹150").tagName).toBe("S");
     expect(screen.getByText("40% off")).toBeVisible();
+    expect(screen.getByText("Save ₹60")).toHaveClass("hidden", "lg:inline");
 
-    rerender(<PriceDisplay effectivePrice={100} basePrice={100} />);
+    rerender(<PriceDisplay effectivePrice={100} basePrice={100} savingsLabel="Save {amount}" />);
     expect(screen.getByText("₹100")).toBeVisible();
     expect(screen.queryByText(/% off/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Save/)).not.toBeInTheDocument();
   });
   it("keeps sold-out products at the bottom even under price_asc sort (BR03 / T04)", () => {
     const items = [
@@ -221,7 +297,7 @@ describe("Phase 7 storefront catalogue", () => {
     expect(parsed.sort).toBe("featured");
   });
 
-  it("renders ProductCard with truncated title, price, cart button, and low-stock overlay only when low", () => {
+  it("uses a two-line title and a labelled cart button and only shows low stock when low", () => {
     const { rerender } = render(
       <CartProvider>
         <ProductCard
@@ -234,10 +310,10 @@ describe("Phase 7 storefront catalogue", () => {
       </CartProvider>,
     );
 
-    expect(screen.getByText("Velvet Hair Clip")).toHaveClass("truncate");
+    expect(screen.getByText("Velvet Hair Clip")).toHaveClass("line-clamp-2");
     expect(screen.getByText("₹80")).toBeInTheDocument();
-    expect(screen.getByText("Low stock: Only 2 left!")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Add to Cart" })).toBeInTheDocument();
+    expect(screen.getByText("Only 2 left")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Add Velvet Hair Clip to cart" })).toBeInTheDocument();
 
     rerender(
       <CartProvider>
@@ -252,6 +328,38 @@ describe("Phase 7 storefront catalogue", () => {
     );
 
     expect(screen.queryByText(/in stock/i)).not.toBeInTheDocument();
-    expect(screen.queryByText(/Low stock/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Only \d+ left/)).not.toBeInTheDocument();
+  });
+
+  it("shows a single discount on the square image and updates pricing when the variant changes", () => {
+    const product = makeCard({ primaryImageUrl: "/flowers.png", name: "Artificial Flower Bouquet" });
+    const discounted = { ...product.defaultVariant, effectivePrice: 99, originalPrice: 199, discountName: "Store sale" };
+    const standard = { ...product.defaultVariant, id: "v2", name: "Large", isDefault: false };
+    const unavailable = { ...standard, id: "v3", name: "Sold-out size", isAvailable: false };
+    render(<CartProvider><ProductCard product={{
+      ...product, defaultVariant: discounted, variants: [discounted, standard, unavailable],
+    }} /></CartProvider>);
+
+    const image = screen.getByRole("img", { name: product.name });
+    expect(image).toHaveClass("object-contain");
+    expect(image.parentElement).toHaveClass("aspect-square");
+    expect(screen.getByText("50% off").parentElement).toBe(image.parentElement);
+    expect(screen.getByText("₹99")).toBeVisible();
+    expect(screen.getByText("₹199").tagName).toBe("S");
+    expect(screen.queryByText(/MRP|Store sale/)).not.toBeInTheDocument();
+    expect(screen.getByRole("option", { name: unavailable.name })).toBeDisabled();
+
+    fireEvent.change(screen.getByRole("combobox", { name: "Variant for Artificial Flower Bouquet" }), {
+      target: { value: standard.id },
+    });
+    expect(screen.getByText("₹100")).toBeVisible();
+    expect(screen.queryByText(/% off|₹199/)).not.toBeInTheDocument();
+  });
+
+  it("shows a fallback image area and disables the cart action when a product is sold out", () => {
+    render(<CartProvider><ProductCard product={makeCard({ stock: 0 })} /></CartProvider>);
+    expect(screen.getByText("No image").parentElement).toHaveClass("aspect-square");
+    expect(screen.getByText("Sold out")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Sold out" })).toBeDisabled();
   });
 });

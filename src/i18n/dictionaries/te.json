@@ -91,19 +91,40 @@
     "inStockOnly": "స్టాక్ ఉన్నవి మాత్రమే",
     "soldOut": "స్టాక్ అయిపోయింది",
     "addToCart": "కార్ట్‌లో వేయండి",
+    "addProductToCart": "{product}ను కార్ట్‌లో వేయండి",
+    "variantForProduct": "{product} ఎంపిక",
+    "discountPercent": "{percent}% తగ్గింపు",
+    "lowStock": "ఇంకా {count} మాత్రమే",
+    "productCountOne": "{count} ఉత్పత్తి",
+    "productCountMany": "{count} ఉత్పత్తులు",
     "inCart": "కార్ట్‌లో ఉంది",
     "addedToCart": "కార్ట్‌లో చేర్చబడింది.",
     "cartFull": "మీ కార్ట్ నిండిపోయింది.",
     "noImage": "చిత్రం లేదు",
     "checkout": "చెక్అవుట్‌కు వెళ్ళండి"
   },
+  "checkout": {
+    "actions": "చెక్అవుట్ చర్యలు",
+    "backToCart": "కార్ట్‌కు తిరిగి",
+    "sendOrder": "వాట్సాప్‌లో ఆర్డర్ పంపండి",
+    "preparing": "వాట్సాప్ సందేశం సిద్ధం చేస్తున్నాం...",
+    "reviewConfirmation": "వాట్సాప్ నిర్ధారణ చూడండి"
+  },
   "product": {
+    "gallery": "ఉత్పత్తి చిత్రాలు",
+    "imagePosition": "{total} చిత్రాల్లో {current}వ చిత్రం",
     "qty": "పరిమాణం",
     "noImageAvailable": "చిత్రం అందుబాటులో లేదు",
     "shareProduct": "ఉత్పత్తిని షేర్ చేయండి",
+    "linkCopied": "ఉత్పత్తి లింక్ కాపీ అయింది.",
+    "shareUnavailable": "ఈ ఉత్పత్తిని షేర్ చేయలేకపోయాము.",
     "productDetails": "ఉత్పత్తి వివరాలు",
     "pickupOrdering": "పికప్ & వాట్సాప్ ఆర్డరింగ్",
-    "relatedProducts": "సంబంధిత ఉత్పత్తులు"
+    "saveAmount": "{amount} ఆదా",
+    "relatedProducts": "ఇలాంటి ఉత్పత్తులు",
+    "featuredProducts": "ప్రత్యేక ఉత్పత్తులు",
+    "discoverProducts": "మరిన్ని ఉత్పత్తులు",
+    "viewMoreProducts": "మరిన్ని చూడండి"
   },
   "common": {
     "loading": "లోడ్ అవుతోంది...",
