@@ -24,7 +24,7 @@ export function CartView() {
   const [couponRequest, setCouponRequest] = useState<string | null>(null);
   const [checkoutBody, setCheckoutBody] = useState<string | null>(null);
   const body = hydrated && state.items.length ? cartValidationBody(state.items, state.couponCode) : null;
-  const { validated, lastValidated, previousValidated, error, loading, retry } = useCartValidation(body, 180);
+  const { validated, lastValidated, previousValidated, error, loading, retry } = useCartValidation(body, 120);
   const checkoutRequested = body !== null && checkoutBody === body;
   const couponPending = loading && couponRequest !== null && couponRequest === state.couponCode;
   // Cart validates with the pickup default. Fulfillment is selected and validated in Checkout.
@@ -75,7 +75,9 @@ export function CartView() {
   }
 
   const quantities = new Map(state.items.map(({ variantId, quantity }) => [variantId, quantity]));
-  const displayed = validated ?? (lastValidated ? previewCartPrices(lastValidated, state.items, state.couponCode) : null);
+  const hasKnownItems = Boolean(lastValidated?.lineDetails?.some((line) => quantities.has(line.variantId)));
+  const previewBase = hasKnownItems ? lastValidated : undefined;
+  const displayed = validated ?? (previewBase ? previewCartPrices(previewBase, state.items, state.couponCode) : null);
   const breakdown = displayed ? getOrderPriceBreakdown(displayed) : null;
 
   return (
@@ -86,7 +88,13 @@ export function CartView() {
         retry();
       }}>Try again</Button></InlineError>}
       {priceChanged && <p role="status" className="rounded-lg bg-muted p-3 text-sm text-foreground">{labels.priceChanged}</p>}
-      {loading && !lastValidated && <CartSkeleton />}
+      {loading && !displayed && <CartSkeleton />}
+      {loading && displayed && (
+        <p role="status" className="flex items-center gap-2 rounded-lg bg-muted/70 px-3 py-2 text-xs font-medium text-muted-foreground">
+          <LoaderCircle aria-hidden="true" className="size-3.5 shrink-0 text-primary motion-safe:animate-spin" />
+          <span>Updating cart prices and stock...</span>
+        </p>
+      )}
       {cartIssues.length > 0 ? (
         <div
           role="alert"
@@ -100,7 +108,7 @@ export function CartView() {
 
       <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] lg:gap-6">
         <div>
-        {lastValidated && <div className="divide-y divide-border rounded-xl border border-border bg-card">
+        {displayed && <div className="divide-y divide-border rounded-xl border border-border bg-card">
           {(displayed?.lineDetails ?? []).map((line) => {
             const quantity = quantities.get(line.variantId);
             if (quantity === undefined) return null;
@@ -198,7 +206,7 @@ export function CartView() {
               </div>
             );
           })}
-          {(lastValidated.unavailableLines ?? []).map(({ variantId, name }) => quantities.has(variantId) && (
+          {(lastValidated?.unavailableLines ?? []).map(({ variantId, name }) => quantities.has(variantId) && (
             <div key={variantId} className="flex flex-wrap items-center justify-between gap-2 p-3 md:p-4">
               <p className="text-sm text-muted-foreground">{name ?? catalogue.unavailableCartItem}</p>
               <Button type="button" variant="outline" aria-label={`${catalogue.removeCartItem} ${name ?? catalogue.unavailableCartItem}`}

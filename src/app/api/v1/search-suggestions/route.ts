@@ -10,7 +10,9 @@ export async function GET(request: Request) {
   if (!search.success) return apiError("VALIDATION_ERROR", "Search must be between 1 and 120 characters.", 400);
 
   try {
-    return apiSuccess(await listPublicSearchSuggestions(search.data), 200, { "Cache-Control": "no-store" });
+    return apiSuccess(await listPublicSearchSuggestions(search.data), 200, {
+      "Cache-Control": "public, max-age=30, stale-while-revalidate=60",
+    });
   } catch (error) {
     return handleAdminApiError(error);
   }

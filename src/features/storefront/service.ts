@@ -410,7 +410,10 @@ export type PublicSearchSuggestions = {
   collections: { id: string; slug: string; name: string; thumbnailUrl: string | null }[];
 };
 
-export async function listPublicSearchSuggestions(term: string): Promise<PublicSearchSuggestions> {
+async function readCachedSearchCatalog() {
+  "use cache";
+  cacheLife({ stale: 30, revalidate: 60, expire: 300 });
+  cacheTag(PUBLIC_CATEGORIES_TAG, "public-catalogue");
   const db = createPublicClient();
   const [{ data, error }, categories] = await Promise.all([
     db.from("products")
@@ -424,11 +427,29 @@ export async function listPublicSearchSuggestions(term: string): Promise<PublicS
   if (error && !isMissingRelationError(error)) {
     throw new AppError("DB_ERROR", "Failed to load search suggestions.", 500);
   }
+  return { products: data ?? [], categories };
+}
+
+async function readCachedProductThumbnails(productIds: string[]) {
+  "use cache";
+  cacheLife({ stale: 30, revalidate: 60, expire: 300 });
+  cacheTag("public-catalogue");
+  if (!productIds.length) return [] as Array<{ product_id: string; secure_url: string }>;
+  const db = createPublicClient();
+  const { data } = await db.from("product_images")
+    .select("product_id, secure_url").in("product_id", productIds)
+    .order("is_primary", { ascending: false }).order("display_order");
+  return data ?? [];
+}
+
+export async function listPublicSearchSuggestions(term: string): Promise<PublicSearchSuggestions> {
+  const db = createPublicClient();
+  const { products: allProducts, categories } = await readCachedSearchCatalog();
   const categoriesById = new Map(categories.map((category) => [
     category.id, { ...category, searchText: categorySearchText(category.name, category.slug) },
   ]));
   const search = term.toLowerCase();
-  const matches = (data ?? []).filter((product) => {
+  const matches = allProducts.filter((product) => {
     const category = product.category_id ? categoriesById.get(product.category_id) : undefined;
     return category !== undefined && matchesSearch(product, category.searchText, search);
   });
@@ -448,11 +469,9 @@ export async function listPublicSearchSuggestions(term: string): Promise<PublicS
       || a.product.name.localeCompare(b.product.name))
     .slice(0, 5)
     .map(({ product }) => product);
-  const images = products.length ? await db.from("product_images")
-    .select("product_id, secure_url").in("product_id", products.map(({ id }) => id))
-    .order("is_primary", { ascending: false }).order("display_order") : { data: [] };
+  const imageRows = await readCachedProductThumbnails(products.map(({ id }) => id));
   const thumbnails = new Map<string, string>();
-  for (const { product_id, secure_url } of images.data ?? []) {
+  for (const { product_id, secure_url } of imageRows) {
     if (!thumbnails.has(product_id)) thumbnails.set(product_id, secure_url);
   }
   const items = products.map(({ id, slug, name, category_id }) => {
