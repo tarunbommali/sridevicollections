@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useRef, useState, type ReactNode } from "react";
+import { cloneElement, useId, useState, type MouseEventHandler, type ReactElement } from "react";
 import { X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { buildWhatsAppUrl } from "@/features/whatsapp/message";
@@ -11,13 +11,19 @@ export type SharePayload = Required<Pick<ShareData, "title" | "text" | "url">>;
 export function ShareControl({ label, getData, children }: {
   label: string;
   getData: () => SharePayload;
-  children: (share: () => void) => ReactNode;
+  children: ReactElement<{ onClick?: MouseEventHandler }>;
 }) {
   const { websiteShare: copy } = getDictionary(useLocale());
-  const titleId = useId();
-  const dialog = useRef<HTMLDialogElement>(null);
+  const id = useId();
+  const dialogId = `${id}-dialog`;
+  const titleId = `${id}-title`;
   const [feedback, setFeedback] = useState<"copied" | "manual">();
   const [manualText, setManualText] = useState("");
+
+  function getDialog() {
+    const element = document.getElementById(dialogId);
+    return element instanceof HTMLDialogElement ? element : null;
+  }
 
   function message() {
     const { text, url } = getData();
@@ -26,7 +32,7 @@ export function ShareControl({ label, getData, children }: {
 
   function openFallback() {
     setFeedback(undefined);
-    dialog.current?.showModal();
+    getDialog()?.showModal();
   }
 
   async function share() {
@@ -54,12 +60,12 @@ export function ShareControl({ label, getData, children }: {
   }
 
   return <>
-    {children(share)}
-    <dialog ref={dialog} aria-labelledby={titleId}
+    {cloneElement(children, { onClick: share })}
+    <dialog id={dialogId} aria-labelledby={titleId}
       className="fixed inset-0 m-auto max-h-[calc(100dvh-1.5rem)] w-[calc(100%-1.5rem)] max-w-sm overflow-y-auto rounded-xl border border-border bg-card p-4 text-foreground backdrop:bg-overlay/40">
       <header className="mb-2 flex items-center justify-between gap-2">
         <h2 id={titleId} className="font-semibold">{label}</h2>
-        <Button type="button" variant="ghost" size="icon" aria-label={copy.close} onClick={() => dialog.current?.close()}>
+        <Button type="button" variant="ghost" size="icon" aria-label={copy.close} onClick={() => getDialog()?.close()}>
           <X aria-hidden="true" />
         </Button>
       </header>

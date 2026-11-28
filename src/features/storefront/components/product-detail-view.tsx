@@ -178,12 +178,12 @@ export function ProductDetailView({
               <p className="text-[13px] leading-[1.4] font-medium text-muted-foreground lg:text-[14px]">
                 {categoryName}
               </p>
-              <ShareControl label={productLabels.shareProduct} getData={() => shareData}>{(share) => (
-                <Button type="button" variant="ghost" size="icon" onClick={share}
+              <ShareControl label={productLabels.shareProduct} getData={() => shareData}>
+                <Button type="button" variant="ghost" size="icon"
                   aria-label={productLabels.shareProduct} className="col-start-2 row-span-2 row-start-1 rounded-lg text-primary">
                   <Share2 aria-hidden="true" />
                 </Button>
-              )}</ShareControl>
+              </ShareControl>
               <h1 className="col-start-1 text-[clamp(1.375rem,1.125rem_+_1.4vw,1.75rem)] leading-[1.2] font-semibold tracking-tight wrap-anywhere text-foreground lg:text-[28px] xl:text-[32px]">
                 {product.name}
               </h1>
