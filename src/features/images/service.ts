@@ -14,7 +14,7 @@ import type { Database } from "@/types/database.types";
 export type ProductImageRow =
   Database["public"]["Tables"]["product_images"]["Row"];
 
-export const MAX_PRODUCT_IMAGES = 4;
+const MAX_PRODUCT_IMAGES = 4;
 
 /**
  * Validates that an image payload meets format, size, and dimension constraints (T24).

@@ -14,6 +14,7 @@ import {
 import {
   createAdminProduct,
   listAdminProducts,
+  listAdminProductsPage,
 } from "@/features/products/service";
 
 export async function GET(request: Request) {
@@ -35,13 +36,27 @@ export async function GET(request: Request) {
     );
   }
 
+  const pageParam = searchParams.get("page");
+  const pageSizeParam = searchParams.get("pageSize");
+
   try {
+    if (pageParam || pageSizeParam) {
+      const result = await listAdminProductsPage({
+        search: searchParams.get("search") ?? undefined,
+        categoryId: searchParams.get("categoryId") ?? undefined,
+        status: parsedStatus?.data,
+        page: pageParam ? Number(pageParam) || 1 : 1,
+        pageSize: pageSizeParam ? Number(pageSizeParam) || 25 : 25,
+      });
+      return apiSuccess(result, 200, NO_STORE_HEADERS);
+    }
+
     const products = await listAdminProducts({
       search: searchParams.get("search") ?? undefined,
       categoryId: searchParams.get("categoryId") ?? undefined,
       status: parsedStatus?.data,
     });
-    return apiSuccess({ products }, 200, NO_STORE_HEADERS);
+    return apiSuccess({ products, total: products.length }, 200, NO_STORE_HEADERS);
   } catch (error) {
     return handleAdminApiError(error);
   }

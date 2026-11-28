@@ -1,26 +1,51 @@
 "use client";
 
 import Link from "next/link";
-import { ImageIcon, Trash2 } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { ImageIcon, LoaderCircle, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/shared/empty-state";
 import { useCart } from "@/features/cart/cart-context";
 import { CartSkeleton } from "./cart-skeleton";
+import { CartPurchasePanel } from "./cart-purchase-panel";
 import { getDictionary, useLocale } from "@/components/shared/language-switcher";
 import { InlineError } from "@/components/feedback/inline-error";
 import { cartValidationBody, useCartValidation } from "@/features/cart/use-cart-validation";
 import { formatRupees, hasMeaningfulVariant } from "@/features/cart/display";
 import { getOrderPriceBreakdown } from "@/features/checkout/local-orders";
+import { previewCartPrices } from "../price-preview";
 
 export function CartView() {
   const { state, hydrated, dispatch } = useCart();
+  const router = useRouter();
   const { cart: labels, catalogue } = getDictionary(useLocale());
   const [couponInput, setCouponInput] = useState("");
-  const { validated, lastValidated, error, loading, retry } = useCartValidation(
-    hydrated && state.items.length ? cartValidationBody(state.items, state.couponCode) : null,
-    180,
-  );
+  const [couponRequest, setCouponRequest] = useState<string | null>(null);
+  const [checkoutBody, setCheckoutBody] = useState<string | null>(null);
+  const body = hydrated && state.items.length ? cartValidationBody(state.items, state.couponCode) : null;
+  const { validated, lastValidated, previousValidated, error, loading, retry } = useCartValidation(body, 180);
+  const checkoutRequested = body !== null && checkoutBody === body;
+  const couponPending = loading && couponRequest !== null && couponRequest === state.couponCode;
+  // Cart validates with the pickup default. Fulfillment is selected and validated in Checkout.
+  const cartIssues = validated?.issues?.filter((issue) => issue !== validated.delivery?.reason) ?? [];
+  const previousLines = new Map(previousValidated?.lineDetails?.map((line) => [line.variantId, line]));
+  const priceChanged = validated?.lineDetails?.some((line) => {
+    const previous = previousLines.get(line.variantId);
+    return previous && (previous.effectiveUnitPrice !== line.effectiveUnitPrice ||
+      previous.originalUnitPrice !== line.originalUnitPrice || previous.sellingUnitPrice !== line.sellingUnitPrice);
+  }) ?? false;
+  const readyForCheckout = !!validated && cartIssues.length === 0 && !priceChanged;
+
+  useEffect(() => {
+    if (checkoutRequested && readyForCheckout) router.push("/checkout");
+  }, [checkoutRequested, readyForCheckout, router]);
+
+  function updateCart(action: Parameters<typeof dispatch>[0]) {
+    setCheckoutBody(null);
+    setCouponRequest(null);
+    dispatch(action);
+  }
 
   useEffect(() => {
     if (validated?.lineDetails?.length && state.items.some((item) => !item.productId)) {
@@ -50,19 +75,24 @@ export function CartView() {
   }
 
   const quantities = new Map(state.items.map(({ variantId, quantity }) => [variantId, quantity]));
-  const totalsStatus = loading ? catalogue.updatingTotals : error ? catalogue.lastCheckedSubtotal : undefined;
-  const breakdown = lastValidated ? getOrderPriceBreakdown(lastValidated) : null;
+  const displayed = validated ?? (lastValidated ? previewCartPrices(lastValidated, state.items, state.couponCode) : null);
+  const breakdown = displayed ? getOrderPriceBreakdown(displayed) : null;
 
   return (
-    <div className={`space-y-4 ${lastValidated ? "max-md:pb-20" : ""}`}>
-      {error && <InlineError><p>{error}</p><Button type="button" variant="outline" className="mt-2" onClick={retry}>Try again</Button></InlineError>}
+    <div className="space-y-4">
+      {error && <InlineError><p>{error}</p><Button type="button" variant="outline" className="mt-2" onClick={() => {
+        setCheckoutBody(null);
+        setCouponRequest(null);
+        retry();
+      }}>Try again</Button></InlineError>}
+      {priceChanged && <p role="status" className="rounded-lg bg-muted p-3 text-sm text-foreground">{labels.priceChanged}</p>}
       {loading && !lastValidated && <CartSkeleton />}
-      {validated?.issues && validated.issues.length > 0 ? (
+      {cartIssues.length > 0 ? (
         <div
           role="alert"
           className="space-y-1 rounded-xl border border-destructive/30 bg-destructive/10 p-4 text-sm text-destructive"
         >
-          {validated.issues.map((issue, idx) => (
+          {cartIssues.map((issue, idx) => (
             <p key={idx}>{issue}</p>
           ))}
         </div>
@@ -71,7 +101,7 @@ export function CartView() {
       <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] lg:gap-6">
         <div>
         {lastValidated && <div className="divide-y divide-border rounded-xl border border-border bg-card">
-          {(lastValidated.lineDetails ?? []).map((line) => {
+          {(displayed?.lineDetails ?? []).map((line) => {
             const quantity = quantities.get(line.variantId);
             if (quantity === undefined) return null;
 
@@ -127,7 +157,7 @@ export function CartView() {
                     className="min-h-11 min-w-11 rounded-lg"
                     disabled={quantity <= 1}
                     onClick={() =>
-                      dispatch({
+                      updateCart({
                         type: "SET_QUANTITY",
                         variantId: line.variantId,
                         quantity: quantity - 1,
@@ -147,7 +177,7 @@ export function CartView() {
                     className="min-h-11 min-w-11 rounded-lg"
                     disabled={quantity >= Math.min(999, line.availableStock ?? 999)}
                     onClick={() =>
-                      dispatch({
+                      updateCart({
                         type: "SET_QUANTITY",
                         variantId: line.variantId,
                         quantity: quantity + 1,
@@ -157,7 +187,7 @@ export function CartView() {
                     +
                   </Button>
                   <Button type="button" size="icon" variant="ghost" className="rounded-lg text-muted-foreground"
-                    aria-label={`${catalogue.removeCartItem} ${line.productName}`} onClick={() => dispatch({ type: "REMOVE_ITEM", variantId: line.variantId })}>
+                    aria-label={`${catalogue.removeCartItem} ${line.productName}`} onClick={() => updateCart({ type: "REMOVE_ITEM", variantId: line.variantId })}>
                     <Trash2 aria-hidden="true" />
                   </Button>
                   <div className="ml-auto text-right tabular-nums md:ml-2">
@@ -172,7 +202,7 @@ export function CartView() {
             <div key={variantId} className="flex flex-wrap items-center justify-between gap-2 p-3 md:p-4">
               <p className="text-sm text-muted-foreground">{name ?? catalogue.unavailableCartItem}</p>
               <Button type="button" variant="outline" aria-label={`${catalogue.removeCartItem} ${name ?? catalogue.unavailableCartItem}`}
-                onClick={() => dispatch({ type: "REMOVE_ITEM", variantId })}>
+                onClick={() => updateCart({ type: "REMOVE_ITEM", variantId })}>
                 {catalogue.removeCartItem}
               </Button>
             </div>
@@ -184,7 +214,10 @@ export function CartView() {
           <form
             onSubmit={(event) => {
               event.preventDefault();
-              if (couponInput) dispatch({ type: "SET_COUPON", couponCode: couponInput });
+              if (!couponInput || couponPending) return;
+              updateCart({ type: "SET_COUPON", couponCode: couponInput });
+              setCouponRequest(couponInput);
+              if (couponInput === state.couponCode) retry();
             }}
             className="space-y-1.5"
           >
@@ -194,45 +227,46 @@ export function CartView() {
                 onChange={(event) => setCouponInput(event.target.value.replace(/\s+/g, "").toUpperCase())}
                 placeholder={labels.couponPlaceholder}
                 className="min-h-11 min-w-24 flex-1 rounded-lg border border-border bg-card px-3 text-[16px]" />
-              <Button type="submit" variant="outline" disabled={!couponInput} className="rounded-lg normal-case tracking-normal">{labels.applyCoupon}</Button>
+              <Button type="submit" variant="outline" disabled={!couponInput || couponPending} aria-busy={couponPending}
+                className="rounded-lg normal-case tracking-normal">
+                {couponPending && <LoaderCircle aria-hidden="true" className="motion-safe:animate-spin" />}
+                {labels.applyCoupon}
+              </Button>
               {state.couponCode && <Button type="button" variant="ghost" size="icon"
                 className="rounded-lg" aria-label={labels.removeCoupon}
-                onClick={() => { setCouponInput(""); dispatch({ type: "SET_COUPON", couponCode: null }); }}>
+                onClick={() => { setCouponInput(""); updateCart({ type: "SET_COUPON", couponCode: null }); }}>
                 <Trash2 aria-hidden="true" />
               </Button>}
             </div>
           </form>
 
-          {lastValidated && breakdown && (
-            <section aria-labelledby="cart-price-details" className="space-y-3 rounded-xl border border-border bg-card p-4 text-sm">
-              <h2 id="cart-price-details" className="text-base font-semibold">{labels.priceDetails}</h2>
-              {totalsStatus && <p role="status" className="text-muted-foreground">{totalsStatus}</p>}
-              <dl className="space-y-2">
-                {breakdown.totalMrp !== null && <div className="flex justify-between gap-2">
-                  <dt className="text-muted-foreground">{labels.totalMrp}</dt><dd>{formatRupees(breakdown.totalMrp)}</dd>
-                </div>}
-                {breakdown.productDiscount > 0 && <div className="flex justify-between gap-2">
-                  <dt className="text-muted-foreground">{labels.productDiscount}</dt><dd className="text-success-text">−{formatRupees(breakdown.productDiscount)}</dd>
-                </div>}
-                {breakdown.couponDiscount > 0 && <div className="flex justify-between gap-2">
-                  <dt className="text-muted-foreground">{labels.couponDiscount} ({breakdown.couponCode})</dt><dd className="text-success-text">−{formatRupees(breakdown.couponDiscount)}</dd>
-                </div>}
-                <div className="flex justify-between gap-2 border-t border-border pt-2 text-base font-semibold">
-                  <dt>{labels.subtotal}</dt><dd>{formatRupees(lastValidated.pricing.finalSubtotal)}</dd>
-                </div>
-                {breakdown.totalSavings > 0 && <div className="flex justify-between gap-2 font-medium text-success-text">
-                  <dt>{labels.totalSavings}</dt><dd>{formatRupees(breakdown.totalSavings)}</dd>
-                </div>}
-              </dl>
-              <p className="text-xs text-muted-foreground">{labels.deliveryHint}</p>
-            </section>
-          )}
-          {lastValidated && (
-            <div className="mobile-purchase-action">
-              <Link href="/checkout"
-                className="flex min-h-12 items-center justify-center rounded-lg bg-primary px-3 py-2 text-center text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary-hover">
-                {catalogue.checkout}
-              </Link>
+          {displayed && breakdown && (
+            <div className="md:rounded-xl md:border md:border-border md:bg-card md:p-4">
+              <section aria-labelledby="cart-price-details" className="space-y-3 text-sm max-md:rounded-xl max-md:border max-md:border-border max-md:bg-card max-md:p-4">
+                <h2 id="cart-price-details" tabIndex={-1} className="scroll-mt-28 text-base font-semibold">{labels.priceDetails}</h2>
+                <dl className="space-y-2">
+                  {breakdown.totalMrp !== null && <div className="flex justify-between gap-2">
+                    <dt className="text-muted-foreground">{labels.totalMrp}</dt><dd>{formatRupees(breakdown.totalMrp)}</dd>
+                  </div>}
+                  {breakdown.productDiscount > 0 && <div className="flex justify-between gap-2">
+                    <dt className="text-muted-foreground">{labels.productDiscount}</dt><dd className="text-success-text">−{formatRupees(breakdown.productDiscount)}</dd>
+                  </div>}
+                  {breakdown.couponDiscount > 0 && <div className="flex justify-between gap-2">
+                    <dt className="text-muted-foreground">{labels.couponDiscount} ({breakdown.couponCode})</dt><dd className="text-success-text">−{formatRupees(breakdown.couponDiscount)}</dd>
+                  </div>}
+                  <div className="flex justify-between gap-2 border-t border-border pt-2 text-base font-semibold">
+                    <dt>{labels.subtotal}</dt><dd>{formatRupees(displayed.pricing.finalSubtotal)}</dd>
+                  </div>
+                  {breakdown.totalSavings > 0 && <div className="flex justify-between gap-2 font-medium text-success-text">
+                    <dt>{labels.totalSavings}</dt><dd>{formatRupees(breakdown.totalSavings)}</dd>
+                  </div>}
+                </dl>
+                <p className="text-xs text-muted-foreground">{labels.deliveryHint}</p>
+              </section>
+              <CartPurchasePanel subtotal={displayed.pricing.finalSubtotal} savings={breakdown.totalSavings}
+                checking={checkoutRequested && (loading || readyForCheckout)}
+                blocked={Boolean(error || cartIssues.length)}
+                onCheckout={() => { setCheckoutBody(body); retry(); }} />
             </div>
           )}
         </div>

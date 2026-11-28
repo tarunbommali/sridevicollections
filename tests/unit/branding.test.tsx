@@ -130,6 +130,7 @@ describe("Branding & Marketing workspace", () => {
     expect(screen.getByText("Official Transparent Logo")).toBeTruthy();
     expect(screen.getByText("Standalone Brand Icon")).toBeTruthy();
     expect(screen.getByText("Website QR Code")).toBeTruthy();
+    expect(screen.getByText("WhatsApp QR Code")).toBeTruthy();
     expect(screen.getByText("Store contact details")).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: /Primary maroon/i }));
@@ -149,6 +150,41 @@ describe("Branding & Marketing workspace", () => {
     const svg = qrMatrixToSvg(matrix);
     expect(svg).toContain("<svg");
     expect(svg).toContain('fill="#211A1D"');
+
+    const highEccMatrix = generateQrMatrix("https://sridevicollection.vercel.app/", { ecc: "H" });
+    expect(highEccMatrix.length).toBeGreaterThanOrEqual(37);
+    const brandedSvg = qrMatrixToSvg(highEccMatrix, {
+      quietZone: 4,
+      fill: "#98134A",
+      rounded: true,
+    });
+    expect(brandedSvg).toContain('fill="#98134A"');
+    expect(brandedSvg).toContain('rx="0.28"');
+  });
+
+  it("renders branded Website and WhatsApp QR codes in Brand Assets when whatsappNumber is configured", () => {
+    render(
+      <BrandingStudio
+        storeInfo={{
+          storeName: "Sridevi Collections",
+          websiteUrl: "https://sridevicollection.vercel.app/",
+          address: "Govindapuram, Srikakulam",
+          whatsappNumber: "+91 80967 05653",
+          contactNumber: null,
+          openingHours: null,
+        }}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("tab", { name: "Brand Assets" }));
+    expect(screen.getByText("Website QR Code")).toBeTruthy();
+    expect(screen.getByText("Scan to shop")).toBeTruthy();
+    expect(screen.getByAltText("Website QR Code for https://sridevicollection.vercel.app/")).toBeTruthy();
+
+    expect(screen.getByText("WhatsApp QR Code")).toBeTruthy();
+    expect(screen.getByText("Scan to chat")).toBeTruthy();
+    expect(screen.getByText("https://wa.me/918096705653")).toBeTruthy();
+    expect(screen.getByAltText("WhatsApp QR Code for https://wa.me/918096705653")).toBeTruthy();
   });
 
   it("generates category-aware product image prompts and renders the Product Images tab", () => {

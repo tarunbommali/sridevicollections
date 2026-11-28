@@ -4,10 +4,10 @@ import type { AdjustStockInput } from "@/features/inventory/schemas";
 import type { Database } from "@/types/database.types";
 import { computeComboCapacity } from "@/features/combos/service";
 
-export type StockMovementRow =
+type StockMovementRow =
   Database["public"]["Tables"]["stock_movements"]["Row"];
 
-export type ExpiryStatus = "none" | "ok" | "expiring_soon" | "expired";
+type ExpiryStatus = "none" | "ok" | "expiring_soon" | "expired";
 
 /**
  * Evaluates expiry status against the current IST calendar date (BR04 / T39).
@@ -140,8 +140,8 @@ export async function listInventoryItems(filters?: {
       expiryDate,
       requiresExpiry: product.requires_expiry,
       expiryStatus,
-      categoryId: product.category_id,
-      categoryName: categoryMap.get(product.category_id) ?? "—",
+      categoryId: product.category_id ?? "",
+      categoryName: product.category_id ? (categoryMap.get(product.category_id) ?? "—") : "Unassigned",
       thumbnailUrl: imagesByKey.get(variant.id) ?? imagesByKey.get(product.id) ?? null,
       sellingUnit: variant.selling_unit,
     });

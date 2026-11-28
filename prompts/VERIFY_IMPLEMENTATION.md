@@ -1,2 +1,2 @@
 # Verify Implementation
-Act as a senior full-stack engineer. Read AGENTS.md and relevant docs. Run relevant tests and release gates; report passed, failed, not run and blockers. Do not change approved scope or production resources. Report actual results and assumptions.
+Read [AGENTS.md](../AGENTS.md) and [Test cases and release verification](../docs/TEST_CASES.md). Run applicable checks against local or disposable fixtures. Record passes, failures, skips and blockers, and distinguish fixture verification from any authorized release checks.

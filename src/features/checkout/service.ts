@@ -6,9 +6,12 @@ import { computeComboCapacity, validateAggregateComponentDemand } from "@/featur
 import {
   buildDiscountRules,
   calculateCartPricing,
+  couponAppliesToLine,
   getDisplayDiscount,
+  isWithinOfferWindow,
   type ActiveCouponRule,
   type CartPricingSummary,
+  type CouponPricingRule,
 } from "@/features/pricing/engine";
 import {
   calculateDeliveryFee,
@@ -25,6 +28,7 @@ import type {
 
 export interface ValidatedCartResponse {
   pricing: CartPricingSummary;
+  couponPreview?: CouponPricingRule;
   totalSavings: number;
   delivery: DeliveryCalculationResult;
   grandTotal: number;
@@ -254,7 +258,7 @@ async function evaluateCart(
     validLineInputs.push({
       variantId: variant.id,
       productId: product.id,
-      categoryId: product.category_id,
+      categoryId: product.category_id ?? "",
       baseUnitPrice: variant.selling_price,
       quantity: item.quantity,
       productName: product.name,
@@ -398,6 +402,22 @@ async function evaluateCart(
 
   return {
     pricing,
+    ...(couponRule && isWithinOfferWindow(couponRule) && {
+      couponPreview: {
+        code: couponRule.code,
+        type: couponRule.type,
+        value: couponRule.value,
+        minimumCartValue: couponRule.minimumCartValue,
+        maximumDiscount: couponRule.maximumDiscount,
+        startsAt: couponRule.startsAt,
+        endsAt: couponRule.endsAt,
+        isActive: couponRule.isActive,
+        appliesToAll: couponRule.appliesToAll,
+        productIds: couponRule.appliesToAll ? [] : [...new Set(validLineInputs
+          .filter((line) => couponAppliesToLine(couponRule, line)).map((line) => line.productId))],
+        categoryIds: [],
+      },
+    }),
     totalSavings: lineDetails.reduce((sum, line) => sum + line.savingsAmount, pricing.couponDiscountTotal),
     delivery,
     grandTotal,

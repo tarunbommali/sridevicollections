@@ -91,14 +91,14 @@ const DEFAULT_CATEGORY_RULE = {
     "Preserve exact product shape, color, material, size, design, packaging, and proportions.",
 };
 
-export function getCategoryImageGuideline(categoryName: string) {
+function getCategoryImageGuideline(categoryName: string) {
   return (
     CATEGORY_GUIDELINE_RULES.find((rule) => rule.match.test(categoryName)) ??
     DEFAULT_CATEGORY_RULE
   );
 }
 
-export interface ProductImagePromptInput {
+interface ProductImagePromptInput {
   productName: string;
   categoryName: string;
   backgroundId: ProductImageBackgroundId;

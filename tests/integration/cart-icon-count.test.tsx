@@ -51,12 +51,13 @@ it("adds one selected variant per tap and counts distinct products in the badge"
   fireEvent.change(within(bangles).getByLabelText("Variant for Bangles"), { target: { value: "b" } });
   expect(within(bangles).queryByRole("group", { name: "Quantity for Bangles" })).toBeNull();
   fireEvent.click(within(bangles).getByRole("button", { name: "Add Bangles to cart" }));
-  expect(within(bangles).getByRole("button", { name: "Add Bangles to cart" }).querySelector("svg"))
-    .toHaveClass("lucide-shopping-cart");
+  const checked = within(bangles).getByRole("button", { name: "In cart. Add one more of Bangles" });
+  expect(checked.querySelector(".lucide-shopping-cart")).toBeInTheDocument();
+  expect(checked.querySelector(".lucide-check")).toBeInTheDocument();
   expect(JSON.parse(localStorage.getItem(CART_STORAGE_KEY)!)).toMatchObject({
     items: [{ variantId: "a", quantity: 3 }, { variantId: "b", quantity: 1 }],
   });
-  fireEvent.click(within(bangles).getByRole("button", { name: "Add Bangles to cart" }));
+  fireEvent.click(checked);
   expect(within(bangles).getByRole("status")).toHaveTextContent("Added to cart.");
   const atStockLimit = within(bangles).getByRole("button", { name: "In cart" });
   expect(atStockLimit).toBeDisabled();

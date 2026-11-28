@@ -167,16 +167,16 @@ describe("Phase 5 expiry, idempotency, and RPC checks", () => {
     const sql = fs.readFileSync(
       path.resolve(
         import.meta.dirname,
-        "../../supabase/migrations/20261126000012_inventory_rpc.sql",
+        "../../supabase/migrations/20261128041155_mvp_baseline.sql",
       ),
       "utf8",
     );
-    expect(sql).toContain("for update");
+    expect(sql.toLowerCase()).toContain("for update");
     expect(sql).toContain("order by cc.component_variant_id asc");
     expect(sql).toContain("Nested combos are not allowed");
-    expect(sql).toContain("set search_path = ''");
-    expect(sql).toContain("revoke all on function public.adjust_stock");
-    expect(sql).toContain("revoke all on function public.sell_combo");
+    expect(sql).toMatch(/set search_path (?:=|to) ''/i);
+    expect(sql).toContain('REVOKE ALL ON FUNCTION "public"."adjust_stock"');
+    expect(sql).toContain('REVOKE ALL ON FUNCTION "public"."sell_combo"');
   });
 
   it("returns zero combo capacity when an expiry-tracked component is expired or missing expiry", () => {
@@ -199,20 +199,16 @@ describe("Phase 5 expiry, idempotency, and RPC checks", () => {
 
   it("defines atomic admin write RPCs and combo component expiry SQL checks", () => {
     const atomicSql = fs.readFileSync(
-      path.resolve(import.meta.dirname, "../../supabase/migrations/20261127080000_atomic_admin_writes.sql"),
+      path.resolve(import.meta.dirname, "../../supabase/migrations/20261128041155_mvp_baseline.sql"),
       "utf8",
-    );
+    ).toLowerCase().replaceAll('"', "");
     expect(atomicSql).toContain("create or replace function public.replace_combo_components");
     expect(atomicSql).toContain("create or replace function public.create_admin_variant");
     expect(atomicSql).toContain("create or replace function public.update_product_image");
     expect(atomicSql).toContain("revoke all on function public.replace_combo_components");
 
-    const comboExpirySql = fs.readFileSync(
-      path.resolve(import.meta.dirname, "../../supabase/migrations/20261127080100_combo_component_expiry.sql"),
-      "utf8",
-    );
-    expect(comboExpirySql).toContain("create or replace function public.get_combo_stock");
-    expect(comboExpirySql).toContain("create or replace function public.sell_combo");
-    expect(comboExpirySql).toContain("v_component.requires_expiry");
+    expect(atomicSql).toContain("create or replace function public.get_combo_stock");
+    expect(atomicSql).toContain("create or replace function public.sell_combo");
+    expect(atomicSql).toContain("v_component.requires_expiry");
   });
 });

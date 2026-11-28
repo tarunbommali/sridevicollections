@@ -2,8 +2,8 @@ import Link from "next/link";
 import { StorefrontShell } from "@/components/layouts/storefront-shell";
 import { BrowseShopLabel, CategoryTiles } from "@/features/storefront/components/mobile-shopping";
 import { HeroHeadline } from "@/features/storefront/components/hero-headline";
+import { StoreLocationStrip } from "@/features/storefront/components/store-location-strip";
 import { LocalizedText } from "@/components/shared/localized-text";
-import { defaultCategoryThumbnail } from "@/features/categories/thumbnails";
 import {
   getPublicStoreInfo,
   listPublicCatalogue,
@@ -22,13 +22,13 @@ export default async function StorefrontHomePage() {
   const categoryImages: Record<string, string> = {};
   const fallbackCategories = new Set<string>();
   for (const category of categories) {
-    const image = category.image_url || defaultCategoryThumbnail(category.slug);
+    const image = category.image_url;
     if (image) categoryImages[category.slug] = image;
     else fallbackCategories.add(category.slug);
   }
   if (fallbackCategories.size) {
-    const { items } = await listPublicCatalogue({ limit: 50 }, categoriesPromise);
-    for (const item of items) {
+    const catalogue = await listPublicCatalogue({ limit: 50 }, categoriesPromise).catch(() => null);
+    for (const item of catalogue?.items ?? []) {
       const imageUrl = item.primaryImageUrl ?? item.secondaryImageUrl;
       if (imageUrl && fallbackCategories.delete(item.categorySlug)) {
         categoryImages[item.categorySlug] = imageUrl;
@@ -42,6 +42,15 @@ export default async function StorefrontHomePage() {
       whatsappNumber={store?.whatsapp_number}
       contactNumber={store?.contact_number}
       openingHours={store?.opening_hours}
+      topStrip={
+        <StoreLocationStrip
+          storeName={store?.store_name}
+          address={store?.address}
+          pickupEnabled={store?.pickup_enabled ?? true}
+          whatsappNumber={store?.whatsapp_number}
+          openingHours={store?.opening_hours}
+        />
+      }
     >
       <div className="space-y-6 md:space-y-16">
         <section aria-labelledby="home-hero-title" className="grid items-center bg-secondary px-4 py-4 text-muted-foreground max-md:rounded-[10px] md:border md:border-border md:px-8 md:py-6 lg:min-h-96">

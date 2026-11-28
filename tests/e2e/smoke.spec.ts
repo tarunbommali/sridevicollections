@@ -28,10 +28,14 @@ test("announcement stays above the navbar and dismissal survives refresh", async
   await expect(announcement).toHaveCount(0);
 });
 
-test("mobile search focuses, suggests products, clears, and returns focus on close", async ({ page }) => {
+test("mobile search focuses, groups thumbnail suggestions, and returns focus on close", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 800 });
   await page.route("**/api/v1/search-suggestions?*", (route) => route.fulfill({
-    json: { success: true, data: { items: [{ id: "test", slug: "gift-box", name: "Gift Box" }] } },
+    json: { success: true, data: {
+      items: [{ id: "test", slug: "gift-box", name: "Gift Box",
+        category: { slug: "gift-items", name: "Gift Items" }, thumbnailUrl: "/home-hero-mobile.webp" }],
+      collections: [{ id: "gifts", slug: "gift-items", name: "Gift Items", thumbnailUrl: "/home-hero-mobile.webp" }],
+    } },
   }));
   await page.goto("/");
   const header = page.getByRole("banner");
@@ -43,11 +47,13 @@ test("mobile search focuses, suggests products, clears, and returns focus on clo
     const brandBox = (await wordmark.boundingBox())!;
     const searchBox = (await trigger.boundingBox())!;
     const languageBox = (await language.boundingBox())!;
-    expect(brandBox.x).toBe(16);
-    expect(brandBox.x + brandBox.width).toBeLessThan(searchBox.x);
+    const padding = width <= 409 ? 12 : 16;
+    expect(brandBox.x).toBe(padding);
+    if (width < 363) expect(brandBox.y + brandBox.height).toBeLessThanOrEqual(searchBox.y);
+    else expect(brandBox.x + brandBox.width).toBeLessThan(searchBox.x);
     expect(searchBox.x + searchBox.width).toBeLessThan(languageBox.x);
     expect(searchBox.y + searchBox.height / 2).toBeCloseTo(languageBox.y + languageBox.height / 2, 0);
-    expect(languageBox.x + languageBox.width).toBe(width - 16);
+    expect(languageBox.x + languageBox.width).toBe(width - padding);
   }
   await page.setViewportSize({ width: 320, height: 800 });
   await trigger.click();
@@ -56,7 +62,7 @@ test("mobile search focuses, suggests products, clears, and returns focus on clo
   await expect(input).toBeFocused();
   const close = dialog.getByRole("button", { name: "Close search" });
   const closeBox = (await close.boundingBox())!;
-  const searchForm = (await dialog.getByRole("search").boundingBox())!;
+  const searchForm = (await input.locator("..").boundingBox())!;
   expect(closeBox.x).toBeGreaterThan(searchForm.x + searchForm.width);
   expect(closeBox.x + closeBox.width).toBe(320 - 16);
   expect(closeBox.width).toBe(44);
@@ -65,11 +71,17 @@ test("mobile search focuses, suggests products, clears, and returns focus on clo
   await expect(dialog).toBeHidden();
   await expect(trigger).toBeFocused();
   await trigger.click();
-  await input.fill("gift");
+  await input.fill("g");
   await expect(input).toHaveCSS("outline-style", "none");
   await expect(input.locator("..")).toHaveCSS("outline-width", "2px");
   await expect(input.locator("..")).toHaveCSS("outline-style", "solid");
-  await expect(dialog.getByRole("link", { name: "Gift Box" })).toHaveAttribute("href", "/products/gift-box");
+  const product = dialog.getByRole("list", { name: "Products" }).getByRole("link", { name: /Gift Box/ });
+  await expect(product).toHaveAttribute("href", "/products/gift-box");
+  await expect(product.locator("img")).toHaveAttribute("src", "/home-hero-mobile.webp");
+  const collection = dialog.getByRole("list", { name: "Collections" }).getByRole("link", { name: /Gift Items/ });
+  await expect(collection).toHaveAttribute("href", "/shop?category=gift-items");
+  await expect(collection.locator("img")).toHaveAttribute("src", "/home-hero-mobile.webp");
+  await expect(dialog.getByRole("link", { name: /View all results for/ })).toHaveAttribute("href", "/shop?search=g");
   await dialog.getByRole("button", { name: "Clear search" }).click();
   await expect(input).toBeEmpty();
   await expect(input).toBeFocused();
@@ -80,7 +92,12 @@ test("mobile search focuses, suggests products, clears, and returns focus on clo
   await input.fill("gift");
   await input.press("Enter");
   await expect(page).toHaveURL(/\/shop\?search=gift$/, { timeout: 15_000 });
-  await expect(page.getByRole("banner").getByRole("searchbox")).toHaveValue("gift");
+  await expect(page.locator("#catalogue")).toBeVisible();
+  await expect(page.getByRole("searchbox")).toHaveCount(0);
+  await trigger.click();
+  await expect(input).toHaveValue("gift");
+  await collection.click();
+  await expect(page).toHaveURL(/\/shop\?category=gift-items$/);
 });
 
 test("missing pages offer a way home and show connectivity changes", async ({ page, context }) => {
@@ -107,7 +124,7 @@ test("the storefront header and checkout breadcrumb align at mobile, tablet, and
     const breadcrumbBox = (await checkout.boundingBox())!;
     const wordmarkBox = (await wordmark.boundingBox())!;
     if (width < 768) {
-      expect(wordmarkBox.x).toBe(16);
+      expect(wordmarkBox.x).toBe(12);
     } else {
       const menu = header.getByRole("navigation", { name: "Storefront navigation" });
       const language = header.getByRole("button", { name: "Switch language to Telugu" });
@@ -130,12 +147,12 @@ test("footer keeps store details and a short brand line without repeating the na
   await page.goto("/");
   const footer = page.getByRole("contentinfo");
   await expect(footer.getByRole("heading", { name: "Visit our store" })).toBeVisible();
-  const mapIcon = footer.getByRole("link", { name: "Get directions" }).locator("img");
-  await mapIcon.scrollIntoViewIfNeeded();
-  await expect(mapIcon).toHaveAttribute("src", "/google-maps.svg");
-  await expect(mapIcon).toHaveCSS("width", "20px");
-  await expect(mapIcon).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
-  await expect.poll(() => mapIcon.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0);
+  const directions = footer.getByRole("link", { name: "Get directions", exact: true });
+  const mapIcon = directions.locator("svg.lucide-navigation");
+  await expect(mapIcon).toBeVisible();
+  await expect(mapIcon).toHaveAttribute("aria-hidden", "true");
+  await expect(mapIcon).toHaveCSS("width", "16px");
+  await expect(mapIcon).toHaveCSS("fill", "rgb(255, 255, 255)");
   const whatsapp = footer.getByRole("link", { name: "WhatsApp" });
   if (await whatsapp.count()) {
     const whatsappIcon = whatsapp.locator("img");
@@ -162,6 +179,8 @@ test("storefront renders without horizontal overflow on mobile 360px (T34)", asy
   await expect(wordmarkImage).toBeVisible();
   await expect.poll(() => wordmarkImage.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0);
   const logo = wordmark.locator("picture img");
+  await expect(logo).toBeVisible();
+  await expect(wordmarkImage).toHaveCSS("width", "155px");
   await expect(logo).toHaveAttribute("src", /main-logo\.[\w-]+\.png/);
   await expect.poll(() => logo.evaluate((image: HTMLImageElement) => image.currentSrc)).toMatch(/main-logo-mobile\.[\w-]+\.png/);
   await expect(logo).toHaveCSS("width", "36px");
@@ -190,10 +209,10 @@ test("storefront renders without horizontal overflow on mobile 360px (T34)", asy
   const map = footer.locator('iframe[title^="Google Maps"]');
   await expect(map).toHaveCount(0);
   await expect(footer.getByRole("button", { name: "View store location" })).toHaveCount(0);
-  await expect(mapLink.locator("img")).toHaveAttribute("src", "/google-maps.svg");
+  await expect(mapLink.locator("svg.lucide-navigation")).toBeVisible();
   await expect(footer.getByText("Main", { exact: true })).toHaveCount(0);
   await expect(footer.getByText("Collections", { exact: true })).toHaveCount(0);
-  const search = header.locator('button[aria-haspopup="dialog"]');
+  const search = header.getByRole("button", { name: "Search products" });
   const language = header.getByRole("button", { name: "Switch language to Telugu" });
   await expect(search.locator("svg")).toHaveCSS("width", "22px");
   await expect(language.locator("svg")).toHaveCSS("width", "20px");
@@ -235,15 +254,17 @@ test("storefront renders without horizontal overflow on mobile 360px (T34)", asy
     const searchButton = (await search.boundingBox())!;
     const languageButton = (await language.boundingBox())!;
     const topBar = (await header.boundingBox())!;
-    expect(topBar.height).toBeGreaterThanOrEqual(64);
-    expect(topBar.height).toBeLessThanOrEqual(68);
-    expect(brand.x).toBe(16);
-    expect(brand.x + brand.width).toBeLessThan(searchButton.x);
+    expect(topBar.height).toBeGreaterThanOrEqual(width < 363 ? 97 : 65);
+    expect(topBar.height).toBeLessThan(width < 363 ? 105 : 68);
+    const padding = width <= 409 ? 12 : 16;
+    expect(brand.x).toBe(padding);
+    if (width < 363) expect(brand.y + brand.height).toBeLessThanOrEqual(searchButton.y);
+    else expect(brand.x + brand.width).toBeLessThan(searchButton.x);
     for (const target of [brand, searchButton, languageButton]) {
       expect(target.width).toBeGreaterThanOrEqual(44);
       expect(target.height).toBeGreaterThanOrEqual(44);
     }
-    expect(languageButton.x + languageButton.width).toBe(width - 16);
+    expect(languageButton.x + languageButton.width).toBe(width - padding);
   }
   await page.setViewportSize({ width: 360, height: 800 });
   const illustration = hero.locator('img[src="/home-hero-illustration.png"]');
@@ -309,8 +330,9 @@ test("the storefront aligns its shared container across screen sizes", async ({ 
       const box = (await row.boundingBox())!;
       expect(box.x).toBeCloseTo((width - contentWidth) / 2, 0);
       expect(box.width).toBeCloseTo(contentWidth, 0);
-      await expect(row).toHaveCSS("padding-left", width < 1024 ? "16px" : "24px");
-      await expect(row).toHaveCSS("padding-right", width < 1024 ? "16px" : "24px");
+      const padding = row === headerRow && width <= 409 ? "12px" : width < 1024 ? "16px" : "24px";
+      await expect(row).toHaveCSS("padding-left", padding);
+      await expect(row).toHaveCSS("padding-right", padding);
     }
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
   }
@@ -322,12 +344,13 @@ test("shop cards and the product gallery stay compact across screen sizes", asyn
     body: '<svg xmlns="http://www.w3.org/2000/svg" width="80" height="120"><rect width="80" height="120" fill="#F3E5E2"/></svg>',
   }));
   await page.goto("/shop");
-  const grid = page.locator("#catalogue .shop-product-grid");
+  const grid = page.locator("#catalogue .shop-product-grid:visible");
   const card = grid.locator("article").first();
   const empty = page.getByRole("heading", { name: "No products found" });
   await expect(card.or(empty)).toBeVisible();
   test.skip(await empty.isVisible(), "Requires a published product");
-  const shopFilters = page.getByRole("complementary", { name: "Shop filters" });
+  const shopFilters = page.getByRole("button", { name: "Filters", exact: true });
+  const sidebar = page.getByRole("complementary", { name: "Filters" });
   const widths = [320, 375, 768, 1024, 1280, 1440, 1920, 2560];
 
   for (const width of widths) {
@@ -344,10 +367,11 @@ test("shop cards and the product gallery stay compact across screen sizes", asyn
     if (width >= 1024) {
       expect(cardBox.width).toBeGreaterThanOrEqual(220);
       expect(cardBox.width).toBeLessThanOrEqual(250);
-      await expect(shopFilters).toHaveCSS("width", width < 1280 ? "220px" : "240px");
-    } else {
+      await expect(sidebar).toBeVisible();
       await expect(shopFilters).toBeHidden();
-      await expect(page.locator("#catalogue summary").first()).toBeVisible();
+    } else {
+      await expect(sidebar).toBeHidden();
+      await expect(shopFilters).toBeVisible();
     }
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
   }
@@ -359,7 +383,7 @@ test("shop cards and the product gallery stay compact across screen sizes", asyn
   const layout = page.getByRole("main").locator(".product-detail-layout");
   const gallery = layout.locator(":scope > div").first();
   const frame = gallery.locator(".aspect-square").first();
-  const share = gallery.getByRole("button", { name: "Share product" });
+  const share = layout.getByRole("button", { name: "Share product" });
   const quantity = layout.getByRole("group", { name: "Quantity" });
   const add = layout.getByRole("button", { name: /add to cart|sold out/i });
 
@@ -368,24 +392,40 @@ test("shop cards and the product gallery stay compact across screen sizes", asyn
     const frameBox = (await frame.boundingBox())!;
     const titleBox = (await title.boundingBox())!;
     const shareBox = (await share.boundingBox())!;
-    expect(shareBox.x + shareBox.width).toBeCloseTo(frameBox.x + frameBox.width - 8, 0);
-    expect(shareBox.y).toBeCloseTo(frameBox.y + 8, 0);
+    expect(shareBox.x).toBeGreaterThanOrEqual(titleBox.x + titleBox.width);
+    expect(shareBox.y + shareBox.height).toBeGreaterThan(titleBox.y);
+    const photo = frame.locator("img");
+    if (await photo.count()) {
+      await expect(photo).toHaveCSS("object-fit", "contain");
+      await expect(photo).toHaveCSS("padding", "0px");
+    }
 
     if (width >= 1024) {
       expect(frameBox.width).toBeLessThanOrEqual(520);
       expect(frameBox.height).toBeCloseTo(frameBox.width, 0);
       expect(titleBox.x - frameBox.x - frameBox.width).toBeCloseTo(width < 1280 ? 40 : 48, 0);
       await expect(title).toHaveCSS("font-size", width < 1280 ? "28px" : "32px");
-      await expect(frame).toHaveCSS("border-radius", "12px");
-      const photo = frame.locator("img");
-      if (await photo.count()) await expect(photo).toHaveCSS("object-fit", "contain");
       await expect(quantity).toHaveCSS("height", "48px");
       await expect(add).toHaveCSS("height", "48px");
       expect((await quantity.boundingBox())!.y).toBeCloseTo((await add.boundingBox())!.y, 0);
     } else {
+      expect(frameBox.width).toBeCloseTo((await layout.boundingBox())!.width, 0);
+      expect(frameBox.height).toBeCloseTo(frameBox.width, 0);
       expect(titleBox.y).toBeGreaterThan(frameBox.y + frameBox.height);
+      expect(shareBox.y).toBeGreaterThan(frameBox.y + frameBox.height);
+      const titleSize = await title.evaluate((element) => Number.parseFloat(getComputedStyle(element).fontSize));
+      expect(titleSize).toBeCloseTo(Math.min(28, Math.max(22, 18 + width * 0.014)), 1);
     }
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+  }
+
+  await page.setViewportSize({ width: 375, height: 900 });
+  const swipeable = gallery.getByRole("region", { name: "Product images" });
+  if (await swipeable.count()) {
+    await expect(gallery.getByRole("status")).toHaveText(/Photo 1 of/);
+    await swipeable.focus();
+    await page.keyboard.press("ArrowRight");
+    await expect(gallery.getByRole("status")).toHaveText(/Photo 2 of/);
   }
 });
 
@@ -407,8 +447,9 @@ test("mobile shopping navigation fits 320–430px in English and Telugu", async 
     await expect(page.locator("html")).toHaveAttribute("lang", locale);
     for (const width of [320, 360, 390, 430]) {
       await page.setViewportSize({ width, height: 812 });
-      await expect(header.getByRole("searchbox")).toBeVisible();
-      expect((await header.getByRole("searchbox").boundingBox())?.height).toBeGreaterThanOrEqual(44);
+      await expect(page.getByRole("searchbox")).toHaveCount(0);
+      const searchTrigger = header.getByRole("button", { name: locale === "en" ? "Search products" : "ఉత్పత్తులు వెతకండి" });
+      expect((await searchTrigger.boundingBox())?.height).toBeGreaterThanOrEqual(44);
       await expect(nav.getByRole("link", { name: locale === "en" ? "Shop" : "షాప్" })).toHaveAttribute("aria-current", "page");
       const dimensions = await nav.evaluate((element) => ({
         viewport: document.documentElement.clientWidth,
@@ -444,7 +485,7 @@ test("mobile shopping navigation fits 320–430px in English and Telugu", async 
   await expect(page).toHaveURL(/\/shop\?search=bouquet$/);
 });
 
-test("mobile cart keeps checkout and quantity controls clear of the bottom bar", async ({ page }) => {
+test("cart purchase panel updates totals and leaves the price breakdown above the bottom bar", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 700 });
   await page.addInitScript(() => {
     localStorage.setItem("slc-cart-v1", JSON.stringify({
@@ -453,31 +494,43 @@ test("mobile cart keeps checkout and quantity controls clear of the bottom bar",
     }));
   });
   await page.route("**/api/v1/cart/validate", async (route) => {
-    const quantity = route.request().postDataJSON().items[0].quantity;
+    const { items: [{ quantity }], couponCode } = route.request().postDataJSON();
+    const couponDiscount = couponCode === "CART20" ? 20 : 0;
     await route.fulfill({ json: { success: true, data: {
-      issues: [], totalSavings: 0,
-      pricing: { subtotalAfterAutomaticDiscount: 99 * quantity, finalSubtotal: 99 * quantity, couponDiscountTotal: 0 },
+      issues: [], totalSavings: 100 * quantity + couponDiscount,
+      pricing: { subtotalAfterAutomaticDiscount: 99 * quantity, finalSubtotal: 99 * quantity - couponDiscount,
+        couponDiscountTotal: couponDiscount, couponCode: couponDiscount ? couponCode : null },
       lineDetails: [{
         variantId: "test-variant", productId: "test-product", productName: "Artificial Flower Bouquet", productSlug: "artificial-flower-bouquet",
-        variantName: "Default", quantity, availableStock: 2, thumbnailUrl: null, originalUnitPrice: null,
-        effectiveUnitPrice: 99, sellingUnitPrice: 99, discountPercent: 0, savingsAmount: 0, lineTotal: 99 * quantity,
+        variantName: "Default", quantity, availableStock: 2, thumbnailUrl: null, originalUnitPrice: 199,
+        effectiveUnitPrice: 99, sellingUnitPrice: 99, discountPercent: 50, savingsAmount: 100 * quantity, lineTotal: 99 * quantity,
       }],
     } } });
   });
   await page.goto("/cart");
   await expect(page.getByRole("link", { name: "Artificial Flower Bouquet" })).toHaveAttribute("href", "/products/artificial-flower-bouquet");
   await expect(page.getByText("Default", { exact: true })).toHaveCount(0);
+  const purchaseBar = page.locator("main .mobile-purchase-action");
+  await expect(purchaseBar).toContainText("You'll save ₹100 on this order");
   const increment = page.getByRole("button", { name: "Increase quantity of Artificial Flower Bouquet" });
   await expect(increment).toBeVisible();
   expect((await increment.boundingBox())?.width).toBeGreaterThanOrEqual(44);
   await increment.click();
-  const action = page.locator('main a[href="/checkout"]');
+  const action = purchaseBar.locator("button");
   const priceDetails = page.getByRole("region", { name: "Price details" });
   await expect(action).toBeVisible();
   await expect(priceDetails).toContainText("₹198");
+  await expect(purchaseBar).toContainText("You'll save ₹200 on this order");
+  await expect(purchaseBar.locator("s")).toHaveText("₹398");
+  await expect(purchaseBar.locator("strong")).toHaveText("₹198");
+  await page.getByRole("textbox", { name: "Coupon code" }).fill("CART20");
+  await page.getByRole("button", { name: "Apply", exact: true }).click();
+  await expect(purchaseBar).toContainText("You'll save ₹220 on this order");
+  await expect(purchaseBar.locator("strong")).toHaveText("₹178");
+  await expect(priceDetails).toContainText("CART20");
+  await expect(purchaseBar.getByRole("link", { name: "View price details" })).toHaveCount(0);
   await expect(page.locator('main a[href="/shop"]')).toHaveCount(0);
   await expect(increment).toBeDisabled();
-  const purchaseBar = action.locator("..");
   await expect(purchaseBar).toHaveCSS("position", "fixed");
   await expect(page.getByRole("navigation", { name: "Customer mobile navigation" }).getByRole("link", { name: /Cart/ })).toHaveAttribute("aria-current", "page");
   for (const locale of ["en", "te"]) {
@@ -495,6 +548,58 @@ test("mobile cart keeps checkout and quantity controls clear of the bottom bar",
       expect(details.y + details.height).toBeLessThan(bar.y);
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
     }
+  }
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await expect(purchaseBar).toHaveCSS("position", "static");
+  await expect(action).toBeVisible();
+});
+
+test("cart updates amounts before validation and waits for a fresh check before checkout", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 800 });
+  await page.addInitScript(() => localStorage.setItem("slc-cart-v1", JSON.stringify({
+    items: [{ variantId: "optimistic-cart", productId: "fixture-product", quantity: 1 }], couponCode: null,
+  })));
+  const quantityCheck = Promise.withResolvers<void>();
+  const checkoutCheck = Promise.withResolvers<void>();
+  let checks = 0;
+  await page.route("**/api/v1/cart/validate", async (route) => {
+    const { items: [{ quantity }] } = route.request().postDataJSON();
+    checks += 1;
+    if (checks === 2) await quantityCheck.promise;
+    if (checks === 3) await checkoutCheck.promise;
+    await route.fulfill({ json: { success: true, data: {
+      issues: [], totalSavings: 100 * quantity, grandTotal: 99 * quantity, delivery: { eligible: true, deliveryCharge: 0 },
+      pricing: { finalSubtotal: 99 * quantity, couponDiscountTotal: 0 },
+      lineDetails: [{ variantId: "optimistic-cart", productId: "fixture-product", productName: "Gift box", variantName: "Default",
+        quantity, availableStock: 5, originalUnitPrice: 199, sellingUnitPrice: 99, effectiveUnitPrice: 99,
+        lineSubtotal: 99 * quantity, lineTotal: 99 * quantity, savingsAmount: 100 * quantity }],
+    } } });
+  });
+
+  try {
+    await page.goto("/cart");
+    const summary = page.getByRole("group", { name: "Cart purchase summary" });
+    await expect(summary).toContainText("You'll save ₹100 on this order");
+    await page.getByRole("button", { name: "Increase quantity of Gift box" }).click();
+    await expect(summary).toContainText("You'll save ₹200 on this order");
+    await expect(summary.locator("strong")).toHaveText("₹198");
+    await expect(page.getByText("Item total", { exact: true }).locator("..")).toContainText("₹198");
+    await expect(page.getByText(/Updating totals/)).toHaveCount(0);
+    await expect.poll(() => checks).toBe(2);
+    const settled = page.waitForResponse("**/api/v1/cart/validate");
+    quantityCheck.resolve();
+    await settled;
+    const action = summary.getByRole("button", { name: "Proceed to Checkout" });
+    await action.click();
+    await expect(action).toBeDisabled();
+    await expect(action).toHaveAttribute("aria-busy", "true");
+    await expect(page).toHaveURL(/\/cart$/);
+    await expect.poll(() => checks).toBe(3);
+    checkoutCheck.resolve();
+    await expect(page).toHaveURL(/\/checkout$/);
+  } finally {
+    quantityCheck.resolve();
+    checkoutCheck.resolve();
   }
 });
 

@@ -29,6 +29,12 @@ export interface ActiveCouponRule {
   categoryIds: string[];
 }
 
+export type CouponPricingRule = Omit<ActiveCouponRule, "id" | "name">;
+
+export function couponAppliesToLine(coupon: CouponPricingRule, line: { productId: string; categoryId: string }) {
+  return coupon.appliesToAll || coupon.productIds.includes(line.productId) || coupon.categoryIds.includes(line.categoryId);
+}
+
 type DiscountCampaign = Database["public"]["Tables"]["discount_campaigns"]["Row"];
 type DiscountTarget = Database["public"]["Tables"]["discount_targets"]["Row"];
 
@@ -57,7 +63,7 @@ export function buildDiscountRules(
   }));
 }
 
-export interface PricedLineInput {
+interface PricedLineInput {
   variantId: string;
   productId: string;
   categoryId: string;
@@ -65,7 +71,7 @@ export interface PricedLineInput {
   quantity: number;
 }
 
-export interface PricedLineResult extends PricedLineInput {
+interface PricedLineResult extends PricedLineInput {
   automaticDiscountId: string | null;
   automaticDiscountName: string | null;
   automaticDiscountPerUnit: number;
@@ -117,7 +123,7 @@ export function isWithinOfferWindow(
 /**
  * Applies a single discount rule to a base rupee price, returning whole rupees (BR10).
  */
-export function applyDiscountValue(
+function applyDiscountValue(
   basePrice: number,
   type: DiscountType,
   value: number,
@@ -209,7 +215,7 @@ export function resolveAutomaticUnitDiscount(
 export function calculateCartPricing(params: {
   items: PricedLineInput[];
   campaigns: ActiveDiscountRule[];
-  coupon?: ActiveCouponRule | null;
+  coupon?: CouponPricingRule | ActiveCouponRule | null;
   requestedCouponCode?: string | null;
   nowMs?: number;
 }): CartPricingSummary {
@@ -254,12 +260,7 @@ export function calculateCartPricing(params: {
     } else if (subtotalAfterAutomaticDiscount < coupon.minimumCartValue) {
       couponError = `Minimum order of ₹${coupon.minimumCartValue} after offers is required for this coupon.`;
     } else {
-      const eligibleLines = pricedLines.filter(
-        (line) =>
-          coupon.appliesToAll ||
-          coupon.productIds.includes(line.productId) ||
-          coupon.categoryIds.includes(line.categoryId),
-      );
+      const eligibleLines = pricedLines.filter((line) => couponAppliesToLine(coupon, line));
 
       const eligibleSubtotal = eligibleLines.reduce(
         (sum, line) => sum + line.lineSubtotalAfterAuto,

@@ -12,7 +12,7 @@ export interface SpreadsheetRow {
   errors: string[];
 }
 
-export function hasFormulaPrefix(value: string): boolean {
+function hasFormulaPrefix(value: string): boolean {
   return /^[=+\-@]/.test(value.trimStart()) || /^[\t\r]/.test(value);
 }
 

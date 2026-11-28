@@ -1,4 +1,4 @@
-export interface BulkImagePreviewItem {
+interface BulkImagePreviewItem {
   filename: string;
   parsedSku: string | null;
   imageOrder: number | null;

@@ -19,6 +19,7 @@ const EXPECTED_TABLES = [
   "discount_campaigns",
   "discount_targets",
   "coupons",
+  "announcements",
   "coupon_targets",
   "product_price_comparisons",
   "delivery_zones",
@@ -51,20 +52,20 @@ function readAllMigrations(): string {
     .sort();
   return files
     .map((file) => fs.readFileSync(path.join(MIGRATIONS_DIR, file), "utf8"))
-    .join("\n");
+    .join("\n").replaceAll('"', "");
 }
 
-describe("Phase 2 SQL migrations", () => {
+describe("MVP database migrations", () => {
   const sql = readAllMigrations();
 
-  it("creates and enables RLS on all 18 application tables", () => {
+  it("creates and enables RLS on all application tables", () => {
     for (const table of EXPECTED_TABLES) {
       expect(sql).toMatch(
         new RegExp(`create table public\\.${table}\\b`, "i"),
       );
       expect(sql).toMatch(
         new RegExp(
-          `alter table public\\.${table} enable row level security`,
+          `alter table public\\.${table}\\s+enable row level security`,
           "i",
         ),
       );
@@ -75,27 +76,27 @@ describe("Phase 2 SQL migrations", () => {
     expect(sql.toLowerCase()).not.toContain("auth.role()");
   });
 
-  it("uses security_invoker = true on public views", () => {
-    expect(sql).toMatch(/view public\.public_store_settings[\s\S]*security_invoker = true/i);
-    expect(sql).toMatch(/view public\.public_product_variants[\s\S]*security_invoker = true/i);
+  it("uses invoker rights on store settings and product variant views", () => {
+    expect(sql).toMatch(/view public\.public_store_settings[^;]*security_invoker\s*=\s*true/i);
+    expect(sql).toMatch(/view public\.public_product_variants[^;]*security_invoker\s*=\s*true/i);
   });
 
   it("pins search_path and revokes public execute on security definer functions", () => {
-    expect(sql).toMatch(/function public\.is_admin\(\)[\s\S]*security definer[\s\S]*set search_path = ''/i);
+    expect(sql).toMatch(/function public\.is_admin\(\)[\s\S]*?security definer\s+set search_path (?:=|to) ''/i);
     expect(sql).toMatch(/revoke all on function public\.is_admin\(\) from public/i);
-    expect(sql).toMatch(/function public\.generate_product_sku\([\s\S]*security definer[\s\S]*set search_path = ''/i);
+    expect(sql).toMatch(/function public\.generate_product_sku\s*\([\s\S]*?security definer\s+set search_path (?:=|to) ''/i);
     expect(sql).toMatch(/revoke all on function public\.generate_product_sku\(text\) from public/i);
   });
 
-  it("seeds all 12 approved categories and safe store_settings defaults", () => {
+  it("keeps starter categories optional and initializes settings with ordering disabled", () => {
     const seedSql = fs.readFileSync(
-      path.join(MIGRATIONS_DIR, "20261126000010_seed.sql"),
+      path.join(MIGRATIONS_DIR, "../seed.sql"),
       "utf8",
     );
     for (const slug of EXPECTED_CATEGORIES) {
       expect(seedSql).toContain(`'${slug}'`);
     }
-    expect(seedSql).toContain("'Sridevi Collections'");
-    expect(seedSql).toContain("false");
+    expect(seedSql).not.toMatch(/insert into public\.store_settings/i);
+    expect(sql).toMatch(/insert into public\.store_settings\s*\([^;]+ordering_enabled[^;]+values\s*\(\s*1,\s*'Sridevi Collections',\s*'[^']+',\s*false/i);
   });
 });

@@ -67,10 +67,11 @@ export function CategoryTiles({ categories, images, hideHeading = false }: { cat
 export function MobileShoppingNav({ browsingCategories }: { browsingCategories: boolean }) {
   const pathname = usePathname();
   const { nav, shopping } = getDictionary(useLocale());
+  const inShop = pathname === "/shop";
   const items = [
     { label: nav.home, href: "/", icon: Home, active: pathname === "/" },
-    { label: shopping.shop, href: "/shop", icon: Store, active: pathname === "/shop" && !browsingCategories },
-    { label: nav.categories, href: "/shop?view=categories", icon: Grid2X2, active: pathname === "/shop" && browsingCategories },
+    { label: shopping.shop, href: "/shop", icon: Store, active: inShop && !browsingCategories },
+    { label: nav.categories, href: "/shop?view=categories", icon: Grid2X2, active: inShop && browsingCategories },
     { label: nav.cart, href: "/cart", icon: CartIconCount, active: pathname === "/cart" || pathname === "/checkout" },
   ];
   return (

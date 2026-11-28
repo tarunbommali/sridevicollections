@@ -6,7 +6,7 @@ import type { Database } from "@/types/database.types";
 
 type AdminProfile = Database["public"]["Tables"]["admin_profiles"]["Row"];
 
-export type AdminAuthResult =
+type AdminAuthResult =
   | { status: "unauthenticated" }
   | { status: "forbidden"; user: User }
   | { status: "authorized"; user: User; profile: AdminProfile };

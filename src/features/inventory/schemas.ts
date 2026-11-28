@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-export const stockReasonSchema = z.enum([
+const stockReasonSchema = z.enum([
   "initial_stock",
   "new_stock",
   "sold",

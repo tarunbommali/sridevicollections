@@ -16,7 +16,7 @@ for (const width of [320, 1440]) {
       await page.goto(path);
       await expect(current).toHaveText(label);
       await expect(current).not.toHaveAttribute("href");
-      await expect(heading).toHaveClass("sr-only");
+      await expect(heading).toHaveCSS("position", "absolute");
       await expect(breadcrumb.getByRole("link")).toHaveCount(parent ? 1 : 0);
       if (parent) {
         const link = breadcrumb.getByRole("link", { name: parent[0], exact: true });
@@ -52,7 +52,7 @@ for (const width of [320, 1440]) {
     await category.click();
     await expect(page).toHaveURL((url) => `${url.pathname}${url.search}` === categoryUrl, { timeout: 35_000 });
     await expect(current).toHaveText(categoryName);
-    await expect(heading).toHaveClass("sr-only");
+    await expect(heading).toHaveCSS("position", "absolute");
     await page.getByRole("button", { name: "Switch language to Telugu" }).click();
     await expect(breadcrumb.getByRole("link", { name: "షాప్" })).toHaveAttribute("href", "/shop");
   });

@@ -9,6 +9,8 @@ import { OrderConfirmationProvider } from "@/features/checkout/components/order-
 import { ORDERS_KEY } from "@/features/checkout/local-orders";
 import { CHECKOUT_CONTACT_KEY } from "@/features/checkout/contact-draft";
 
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
+
 afterEach(() => {
   cleanup();
   localStorage.clear();

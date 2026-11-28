@@ -10,7 +10,7 @@ import type {
 } from "@/features/products/schemas";
 import type { Database, ProductStatus } from "@/types/database.types";
 
-export type ProductRow = Database["public"]["Tables"]["products"]["Row"];
+type ProductRow = Database["public"]["Tables"]["products"]["Row"];
 export type VariantRow = Database["public"]["Tables"]["product_variants"]["Row"];
 
 export interface ProductWithVariants extends ProductRow {
@@ -21,13 +21,20 @@ export interface ProductWithVariants extends ProductRow {
  * Validates business rules BR02/BR04/T05 before publishing a product.
  */
 export function validatePublishEligibility(
-  product: Pick<ProductRow, "status" | "requires_expiry"> & Partial<Pick<ProductRow, "type">>,
+  product: Pick<ProductRow, "status" | "requires_expiry"> & Partial<Pick<ProductRow, "type" | "category_id">>,
   variants: Array<Pick<VariantRow, "is_active" | "stock_quantity" | "selling_price" | "expiry_date" | "name">>,
 ): { ok: true } | { ok: false; reason: string } {
   if (product.status === "archived") {
     return {
       ok: false,
       reason: "Archived products must be restored to draft before publishing.",
+    };
+  }
+
+  if ("category_id" in product && !product.category_id) {
+    return {
+      ok: false,
+      reason: "Assign a category before publishing.",
     };
   }
 
@@ -100,6 +107,100 @@ export function resolveStatusTransition(
   }
 }
 
+export interface AdminProductPageResult {
+  products: ProductWithVariants[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
+async function hydrateProductVariants(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  products: ProductRow[],
+): Promise<ProductWithVariants[]> {
+  if (products.length === 0) return [];
+  const productIds = products.map((p) => p.id);
+  const { data: variants, error: variantsError } = await supabase
+    .from("product_variants")
+    .select("*")
+    .in("product_id", productIds)
+    .order("is_default", { ascending: false })
+    .order("created_at", { ascending: true });
+
+  if (variantsError) {
+    throw new AppError("DB_ERROR", "Failed to load product variants.", 500);
+  }
+
+  const byProduct = new Map<string, VariantRow[]>();
+  for (const variant of variants ?? []) {
+    const list = byProduct.get(variant.product_id) ?? [];
+    list.push(variant);
+    byProduct.set(variant.product_id, list);
+  }
+
+  return products.map((product) => ({
+    ...product,
+    variants: byProduct.get(product.id) ?? [],
+  }));
+}
+
+export async function listAdminProductsPage(filters?: {
+  search?: string;
+  categoryId?: string;
+  status?: ProductStatus;
+  page?: number;
+  pageSize?: number;
+}): Promise<AdminProductPageResult> {
+  const supabase = await createClient();
+  const page = Math.max(1, Math.floor(filters?.page ?? 1));
+  const pageSize = Math.min(100, Math.max(1, Math.floor(filters?.pageSize ?? 25)));
+  const from = (page - 1) * pageSize;
+  const to = from + pageSize - 1;
+
+  let query = supabase
+    .from("products")
+    .select("*", { count: "exact" })
+    .order("updated_at", { ascending: false })
+    .order("id", { ascending: true });
+
+  if (filters?.status) {
+    query = query.eq("status", filters.status);
+  }
+  if (filters?.categoryId) {
+    query = query.eq("category_id", filters.categoryId);
+  }
+  const rawTerm = filters?.search?.trim().replace(/[,()]/g, "") ?? "";
+  const term = rawTerm.replace(/[\\%_]/g, "\\$&");
+  if (term) {
+    const { data: variantMatches } = await supabase
+      .from("product_variants")
+      .select("product_id")
+      .ilike("sku", `%${term}%`)
+      .limit(200);
+    const matchedIds = Array.from(
+      new Set((variantMatches ?? []).map((v) => v.product_id)),
+    );
+    const clauses = [`name.ilike.%${term}%`, `sku.ilike.%${term}%`];
+    if (matchedIds.length > 0) {
+      clauses.push(`id.in.(${matchedIds.join(",")})`);
+    }
+    query = query.or(clauses.join(","));
+  }
+
+  const { data: products, count, error } = await query.range(from, to);
+  if (error) {
+    throw new AppError("DB_ERROR", "Failed to load products.", 500);
+  }
+
+  const hydrated = await hydrateProductVariants(supabase, products ?? []);
+  return {
+    products: hydrated,
+    total: count ?? hydrated.length,
+    page,
+    pageSize,
+  };
+}
+
 export async function listAdminProducts(filters?: {
   search?: string;
   categoryId?: string;
@@ -128,33 +229,7 @@ export async function listAdminProducts(filters?: {
   if (error) {
     throw new AppError("DB_ERROR", "Failed to load products.", 500);
   }
-  if (!products || products.length === 0) {
-    return [];
-  }
-
-  const productIds = products.map((p) => p.id);
-  const { data: variants, error: variantsError } = await supabase
-    .from("product_variants")
-    .select("*")
-    .in("product_id", productIds)
-    .order("is_default", { ascending: false })
-    .order("created_at", { ascending: true });
-
-  if (variantsError) {
-    throw new AppError("DB_ERROR", "Failed to load product variants.", 500);
-  }
-
-  const byProduct = new Map<string, VariantRow[]>();
-  for (const variant of variants ?? []) {
-    const list = byProduct.get(variant.product_id) ?? [];
-    list.push(variant);
-    byProduct.set(variant.product_id, list);
-  }
-
-  return products.map((product) => ({
-    ...product,
-    variants: byProduct.get(product.id) ?? [],
-  }));
+  return hydrateProductVariants(supabase, products ?? []);
 }
 
 export async function getAdminProductById(

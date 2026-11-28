@@ -7,12 +7,14 @@ import { computeComboCapacity } from "@/features/combos/service";
 import {
   buildDiscountRules,
   computeCompetitorSavings,
+  getDisplayDiscount,
   isWithinOfferWindow,
   resolveAutomaticUnitDiscount,
   type ActiveDiscountRule,
 } from "@/features/pricing/engine";
 import type { CatalogueQuery } from "@/features/storefront/schemas";
 import type { Database } from "@/types/database.types";
+import te from "@/i18n/dictionaries/te.json";
 
 type PricedVariant = Pick<Database["public"]["Tables"]["product_variants"]["Row"],
   "id" | "sku" | "name" | "attributes" | "stock_quantity" | "original_price" |
@@ -27,6 +29,12 @@ type SearchCandidate = Pick<Database["public"]["Tables"]["products"]["Row"],
 
 export const PUBLIC_CATEGORIES_TAG = "public-categories";
 export const PUBLIC_STORE_INFO_TAG = "public-store-info";
+
+function categorySearchText(name: string, slug: string) {
+  const translations: Record<string, string> = te.shopping.categoryNames;
+  const translation = Object.hasOwn(translations, slug) ? translations[slug] : "";
+  return `${name} ${slug} ${slug.replaceAll("-", " ")} ${translation}`.toLowerCase();
+}
 
 function matchesSearch(
   product: { name: string; brand: string | null; sku: string },
@@ -56,7 +64,7 @@ function projectVariant(
   const auto = resolveAutomaticUnitDiscount(
     {
       productId: product.id,
-      categoryId: product.category_id,
+      categoryId: product.category_id ?? "",
       baseUnitPrice: variant.selling_price,
     },
     campaigns,
@@ -167,6 +175,8 @@ export function filterAndSortCatalogueItems(
   const sort = query.sort ?? "featured";
   const page = Math.max(1, query.page ?? 1);
   const limit = Math.min(50, Math.max(1, query.limit ?? 20));
+  const displayDiscount = ({ defaultVariant }: PublicProductCardItem) =>
+    getDisplayDiscount(defaultVariant.basePrice, defaultVariant.effectivePrice, defaultVariant.originalPrice);
 
   const filtered = items.filter((item) => {
     if (category && item.categorySlug.toLowerCase() !== category) {
@@ -181,6 +191,9 @@ export function filterAndSortCatalogueItems(
     if (query.bestDeal && !item.isBestDeal) {
       return false;
     }
+    if (query.onSale && displayDiscount(item).savingsPerUnit <= 0) {
+      return false;
+    }
     if (
       query.minPrice !== undefined &&
       item.defaultVariant.effectivePrice < query.minPrice
@@ -193,7 +206,7 @@ export function filterAndSortCatalogueItems(
     ) {
       return false;
     }
-    if (search && !matchesSearch(item, item.categoryName, search)) return false;
+    if (search && !matchesSearch(item, categorySearchText(item.categoryName, item.categorySlug), search)) return false;
     return true;
   });
 
@@ -214,6 +227,8 @@ export function filterAndSortCatalogueItems(
         );
       case "newest":
         return (b.publishedAt ?? "").localeCompare(a.publishedAt ?? "");
+      case "discount":
+        return displayDiscount(b).percentOff - displayDiscount(a).percentOff || a.name.localeCompare(b.name);
       case "featured":
       default:
         if (a.isFeatured !== b.isFeatured) return a.isFeatured ? -1 : 1;
@@ -390,7 +405,12 @@ async function loadComboCapacities(
   return capacities;
 }
 
-export async function listPublicSearchSuggestions(term: string) {
+export type PublicSearchSuggestions = {
+  items: { id: string; slug: string; name: string; category: { slug: string; name: string }; thumbnailUrl: string | null }[];
+  collections: { id: string; slug: string; name: string; thumbnailUrl: string | null }[];
+};
+
+export async function listPublicSearchSuggestions(term: string): Promise<PublicSearchSuggestions> {
   const db = createPublicClient();
   const [{ data, error }, categories] = await Promise.all([
     db.from("products")
@@ -401,20 +421,21 @@ export async function listPublicSearchSuggestions(term: string) {
       .overrideTypes<SearchCandidate[], { merge: false }>(),
     listPublicCategories(),
   ]);
-  if (error) {
-    if (isMissingRelationError(error)) return [];
+  if (error && !isMissingRelationError(error)) {
     throw new AppError("DB_ERROR", "Failed to load search suggestions.", 500);
   }
-  const categoryNames = new Map(categories.map(({ id, name }) => [id, name]));
+  const categoriesById = new Map(categories.map((category) => [
+    category.id, { ...category, searchText: categorySearchText(category.name, category.slug) },
+  ]));
   const search = term.toLowerCase();
   const matches = (data ?? []).filter((product) => {
-    const categoryName = categoryNames.get(product.category_id);
-    return categoryName !== undefined && matchesSearch(product, categoryName, search);
+    const category = product.category_id ? categoriesById.get(product.category_id) : undefined;
+    return category !== undefined && matchesSearch(product, category.searchText, search);
   });
   const capacities = await loadComboCapacities(db, matches.flatMap((product) =>
     product.type === "combo" ? product.product_variants.map(({ id }) => id) : [],
   ));
-  return matches
+  const products = matches
     .map((product) => ({
       product,
       hasStock: product.product_variants.some((variant) =>
@@ -422,10 +443,31 @@ export async function listPublicSearchSuggestions(term: string) {
       ),
     }))
     .sort((a, b) => Number(b.hasStock) - Number(a.hasStock)
+      || Number(b.product.name.toLowerCase().startsWith(search)) - Number(a.product.name.toLowerCase().startsWith(search))
       || Number(b.product.is_featured) - Number(a.product.is_featured)
       || a.product.name.localeCompare(b.product.name))
     .slice(0, 5)
-    .map(({ product: { id, slug, name } }) => ({ id, slug, name }));
+    .map(({ product }) => product);
+  const images = products.length ? await db.from("product_images")
+    .select("product_id, secure_url").in("product_id", products.map(({ id }) => id))
+    .order("is_primary", { ascending: false }).order("display_order") : { data: [] };
+  const thumbnails = new Map<string, string>();
+  for (const { product_id, secure_url } of images.data ?? []) {
+    if (!thumbnails.has(product_id)) thumbnails.set(product_id, secure_url);
+  }
+  const items = products.map(({ id, slug, name, category_id }) => {
+    const category = categoriesById.get(category_id!)!;
+    return { id, slug, name, category: { slug: category.slug, name: category.name }, thumbnailUrl: thumbnails.get(id) ?? null };
+  });
+  const collections = [...categoriesById.values()]
+    .filter(({ searchText }) => searchText.includes(search))
+    .sort((a, b) => Number(b.searchText.startsWith(search)) - Number(a.searchText.startsWith(search)))
+    .slice(0, 5)
+    .map(({ id, slug, name, image_url }) => ({
+      id, slug, name,
+      thumbnailUrl: image_url || items.find((item) => item.category.slug === slug && item.thumbnailUrl)?.thumbnailUrl || null,
+    }));
+  return { items, collections };
 }
 
 export async function listPublicCatalogue(
@@ -450,9 +492,9 @@ export async function listPublicCatalogue(
   if (search) {
     const [{ data, error }, categories] = await Promise.all([productsPromise, categoriesPromise]);
     if (!error) {
-      const categoryNames = new Map(categories.map(({ id, name }) => [id, name]));
+      const categoryNames = new Map(categories.map(({ id, name, slug }) => [id, categorySearchText(name, slug)]));
       matchingIds = (data ?? []).filter((product) => {
-        const categoryName = categoryNames.get(product.category_id);
+        const categoryName = product.category_id ? categoryNames.get(product.category_id) : undefined;
         return categoryName !== undefined && matchesSearch(product, categoryName, search);
       }).map(({ id }) => id);
       if (!matchingIds.length) return filterAndSortCatalogueItems([], query);
@@ -537,7 +579,7 @@ export async function listPublicCatalogue(
   const comboCapacities = await loadComboCapacities(supabase, comboVariantIds);
 
   for (const product of products ?? []) {
-    const category = categoryMap.get(product.category_id);
+    const category = product.category_id ? categoryMap.get(product.category_id) : undefined;
     if (!category) continue;
     const prodVariants = variantsByProduct.get(product.id) ?? [];
     if (prodVariants.length === 0) continue;
@@ -597,12 +639,14 @@ export async function getPublicProductBySlug(
     { data: comparisons },
     campaigns,
   ] = await Promise.all([
-    supabase
-      .from("categories")
-      .select("id, name, slug")
-      .eq("id", product.category_id)
-      .eq("is_active", true)
-      .maybeSingle(),
+    product.category_id
+      ? supabase
+          .from("categories")
+          .select("id, name, slug")
+          .eq("id", product.category_id)
+          .eq("is_active", true)
+          .maybeSingle()
+      : Promise.resolve({ data: null }),
     supabase
       .from("product_variants")
       .select("id, product_id, sku, name, attributes, selling_price, original_price, stock_quantity, selling_unit, units_per_pack, low_stock_threshold, expiry_date, is_default, is_active")

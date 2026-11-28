@@ -6,24 +6,39 @@ test.beforeEach(async ({ page }) => {
   );
 });
 
-test("keeps search, sharing and language in order without narrowing the wordmark", async ({ page }, testInfo) => {
+test("uses the same emblem, wordmark and controls across the shopping navbar", async ({ page }, testInfo) => {
   if (testInfo.project.name === "mobile-chrome") await page.setViewportSize({ width: 320, height: 700 });
-  await page.goto("/");
-  const header = page.locator("header").first();
+  const header = page.getByRole("banner");
   const search = header.getByRole("button", { name: /^Search( products)?$/i });
   const share = header.getByRole("button", { name: "Share Sridevi Collections" });
   const language = header.getByRole("button", { name: "Switch language to Telugu" });
-  const logo = header.locator('img[src="/sridevi-wordmark.svg"]');
-  const [searchBox, shareBox, languageBox, logoBox] = await Promise.all(
-    [search, share, language, logo].map((target) => target.boundingBox()),
-  );
-  expect(logoBox!.width).toBe(155);
-  expect(logoBox!.x + logoBox!.width).toBeLessThanOrEqual(searchBox!.x);
-  expect(searchBox!.x + searchBox!.width).toBeLessThanOrEqual(shareBox!.x);
-  expect(shareBox!.width).toBeGreaterThanOrEqual(44);
-  expect(shareBox!.height).toBeGreaterThanOrEqual(44);
-  expect(shareBox!.x + shareBox!.width).toBeLessThanOrEqual(languageBox!.x);
-  expect(languageBox!.x + languageBox!.width).toBeLessThanOrEqual(page.viewportSize()!.width);
+  const homeLink = header.getByRole("link", { name: /^Sridevi Collections, / });
+  const emblem = homeLink.locator("picture img");
+  const wordmark = homeLink.locator('img[src="/sridevi-wordmark.svg"]');
+  const width = page.viewportSize()!.width;
+  for (const path of ["/", "/shop", "/shop?view=categories", "/cart"]) {
+    await page.goto(path);
+    await expect(emblem).toBeVisible();
+    await expect(wordmark).toBeVisible();
+    await expect(page.getByRole("searchbox")).toHaveCount(0);
+    const [searchBox, shareBox, languageBox, emblemBox, wordmarkBox] = await Promise.all(
+      [search, share, language, emblem, wordmark].map((target) => target.boundingBox()),
+    );
+    expect(wordmarkBox!.width).toBe(155);
+    expect(emblemBox!.x + emblemBox!.width).toBeLessThan(wordmarkBox!.x);
+    expect(emblemBox!.y + emblemBox!.height / 2).toBeCloseTo(wordmarkBox!.y + wordmarkBox!.height / 2, 0);
+    if (width < 363) expect(wordmarkBox!.y + wordmarkBox!.height).toBeLessThanOrEqual(searchBox!.y);
+    else expect(wordmarkBox!.x + wordmarkBox!.width).toBeLessThanOrEqual(searchBox!.x);
+    expect(searchBox!.x + searchBox!.width).toBeLessThanOrEqual(shareBox!.x);
+    expect(shareBox!.width).toBeGreaterThanOrEqual(44);
+    expect(shareBox!.height).toBeGreaterThanOrEqual(44);
+    expect(shareBox!.x + shareBox!.width).toBeLessThanOrEqual(languageBox!.x);
+    expect(languageBox!.x + languageBox!.width).toBeLessThanOrEqual(width);
+    await search.click();
+    await expect(page.getByRole("dialog", { name: "Search products" }).getByRole("searchbox")).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(search).toBeFocused();
+  }
 });
 
 test("uses native sharing with one canonical URL and handles cancellation silently", async ({ page }) => {

@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-export const comboComponentInputSchema = z.object({
+const comboComponentInputSchema = z.object({
   componentVariantId: z.string().uuid(),
   quantityRequired: z.coerce.number().int().positive().max(999),
 });

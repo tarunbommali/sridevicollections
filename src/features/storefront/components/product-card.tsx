@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { ShoppingCart } from "lucide-react";
+import { Check, ShoppingCart } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { getDictionary, useLocale } from "@/components/shared/language-switcher";
 import { MAX_CART_LINES, useCart } from "@/features/cart/cart-context";
@@ -44,11 +44,9 @@ export function ProductCard({ product, eagerImage = false }: ProductCardProps) {
     setFeedback("added");
   }
 
-  const buttonLabel = !v.isAvailable
-    ? catalogue.soldOut
-    : remaining === 0
-      ? catalogue.inCart
-      : catalogue.addProductToCart.replace("{product}", product.name);
+  const buttonLabel = cartItem
+    ? remaining > 0 ? catalogue.addAnotherProductToCart.replace("{product}", product.name) : catalogue.inCart
+    : v.isAvailable ? catalogue.addProductToCart.replace("{product}", product.name) : catalogue.soldOut;
   const isLowStock = v.isAvailable && v.availableStock <= v.lowStockThreshold;
   const { referencePrice, savingsPerUnit, percentOff } = getDisplayDiscount(v.basePrice, v.effectivePrice, v.originalPrice);
 
@@ -131,12 +129,20 @@ export function ProductCard({ product, eagerImage = false }: ProductCardProps) {
             <Button
               type="submit"
               size="icon"
+              variant={cartItem ? null : "default"}
               disabled={!hydrated || remaining === 0}
               aria-label={buttonLabel}
               title={buttonLabel}
-              className="shrink-0 rounded-lg"
+              className={`shrink-0 rounded-lg ${cartItem ? "bg-success/10 text-success-text hover:bg-success/15 disabled:opacity-100" : ""}`}
             >
-              <ShoppingCart className="size-4" aria-hidden="true" />
+              <span className="relative inline-flex" aria-hidden="true">
+                <ShoppingCart className="size-4" />
+                {cartItem && (
+                  <span className="absolute -top-1 -right-1 grid size-3 place-items-center rounded-full bg-success text-card ring-1 ring-card">
+                    <Check className="size-2!" strokeWidth={3} />
+                  </span>
+                )}
+              </span>
             </Button>
           </div>
         </form>

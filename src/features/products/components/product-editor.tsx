@@ -29,7 +29,7 @@ export function ProductEditor({
 
   const [name, setName] = useState(initialProduct?.name ?? "");
   const [categoryId, setCategoryId] = useState(
-    initialProduct?.category_id ?? categories[0]?.id ?? "",
+    initialProduct ? (initialProduct.category_id ?? "") : (categories[0]?.id ?? ""),
   );
   const [brand, setBrand] = useState(initialProduct?.brand ?? "");
   const [description, setDescription] = useState(
@@ -286,6 +286,52 @@ export function ProductEditor({
         </div>
       ) : null}
 
+      {isEditing && initialProduct && status === "draft" ? (
+        (() => {
+          const activeVariants = variants.filter((v) => v.is_active);
+          const checks = [
+            { label: "Product name", ok: name.trim().length >= 2 },
+            { label: "Description", ok: description.trim().length > 0 },
+            {
+              label: "Pricing & default variant",
+              ok: activeVariants.some((v) => v.selling_price !== null),
+            },
+            {
+              label: "Stock verified",
+              ok:
+                initialProduct.type === "combo" ||
+                (activeVariants.length > 0 && activeVariants.every((v) => v.stock_quantity !== null)),
+            },
+            { label: "Assign category", ok: Boolean(categoryId) },
+            { label: "Upload product image", ok: initialImages.length > 0 },
+          ];
+          const doneCount = checks.filter((c) => c.ok).length;
+          return (
+            <section
+              aria-label="Draft product readiness"
+              className="rounded-xl border border-border bg-card p-4 text-sm"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="font-semibold text-foreground">Ready to publish</h2>
+                <span className="text-xs font-medium text-muted-foreground">
+                  {doneCount} of {checks.length} requirements completed
+                </span>
+              </div>
+              <ul className="mt-2.5 grid gap-1.5 text-xs sm:grid-cols-3">
+                {checks.map((item) => (
+                  <li
+                    key={item.label}
+                    className={item.ok ? "font-medium text-emerald-700" : "text-muted-foreground"}
+                  >
+                    {item.ok ? "✓" : "○"} {item.label}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          );
+        })()
+      ) : null}
+
       <form
         onSubmit={handleSaveProduct}
         className="space-y-4 rounded-xl border border-border bg-card p-6"
@@ -323,9 +369,12 @@ export function ProductEditor({
               id="prod-cat"
               value={categoryId}
               onChange={(e) => setCategoryId(e.target.value)}
-              required
+              required={!isEditing}
               className="mt-1 min-h-11 w-full rounded-lg border border-border bg-card px-3 text-sm"
             >
+              {isEditing && !categoryId && (
+                <option value="">Unassigned (select category before publishing)</option>
+              )}
               {categories.map((category) => (
                 <option key={category.id} value={category.id}>
                   {category.name}

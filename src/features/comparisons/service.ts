@@ -6,7 +6,7 @@ import type {
 } from "@/features/comparisons/schemas";
 import type { Database } from "@/types/database.types";
 
-export type ComparisonRow =
+type ComparisonRow =
   Database["public"]["Tables"]["product_price_comparisons"]["Row"];
 
 export async function listProductComparisons(

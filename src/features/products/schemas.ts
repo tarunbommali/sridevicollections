@@ -7,7 +7,7 @@ export const productStatusSchema = z.enum([
   "archived",
 ]);
 
-export const productTypeSchema = z.enum(["standard", "combo"]);
+const productTypeSchema = z.enum(["standard", "combo"]);
 
 export const sellingUnitSchema = z.enum([
   "piece",

@@ -1,20 +1,15 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Papa from "papaparse";
 import { Check, CloudUpload, Copy, Download, ExternalLink, FileSpreadsheet, Info, RefreshCw, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { ImportPreview } from "@/features/imports/columns";
+import { ProductImportPreview } from "@/features/products/components/product-import-preview";
+import { JsonProductImport } from "@/features/products/components/json-product-import";
 import { cn } from "@/lib/utils";
 
 const BATCH_SIZE = 200;
-
-const labels = {
-  create_draft: "New draft",
-  update: "Update",
-  skipped: "Unchanged",
-  error: "Invalid",
-};
 
 interface BatchProgress {
   total: number;
@@ -50,17 +45,27 @@ function downloadErrors(preview: ImportPreview) {
 export function ProductImport({
   onCommitted,
   onError,
+  onBusyChange,
+  onViewProducts,
   initialGoogleSheet,
+  embedded = false,
 }: {
   onCommitted: () => Promise<void>;
   onError: (error: string | null) => void;
+  onBusyChange?: (busy: boolean) => void;
+  onViewProducts?: () => void;
   initialGoogleSheet?: { url: string | null; lastFetchedAt: string | null };
+  embedded?: boolean;
 }) {
-  const [open, setOpen] = useState(false);
-  const [source, setSource] = useState<"file" | "google_sheets">("file");
+  const [open, setOpen] = useState(embedded);
+  const [source, setSource] = useState<"file" | "google_sheets" | "json">("file");
   const [file, setFile] = useState<File>();
   const [preview, setPreview] = useState<ImportPreview>();
   const [busy, setBusy] = useState<"preview" | "commit" | "sheet">();
+
+  useEffect(() => {
+    onBusyChange?.(busy === "commit");
+  }, [busy, onBusyChange]);
   const [fileError, setFileError] = useState<string>();
   const [isDragging, setIsDragging] = useState(false);
   const [batchProgress, setBatchProgress] = useState<BatchProgress | null>(null);
@@ -324,30 +329,30 @@ export function ProductImport({
 
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap gap-2">
-        <Button type="button" variant="outline" aria-expanded={open}
-          aria-controls="product-import-panel" onClick={() => setOpen(!open)}>
-          Import Products
-        </Button>
-        <a className="inline-flex min-h-10 items-center rounded-md border border-border px-3 text-sm font-medium"
-          href="/api/v1/admin/export/products">Export CSV</a>
-        <a className="inline-flex min-h-10 items-center rounded-md border border-border px-3 text-sm font-medium"
-          href="/api/v1/admin/export/products?format=xlsx">Export Excel</a>
-      </div>
+      {!embedded && (
+        <div className="flex flex-wrap gap-2">
+          <Button type="button" variant="outline" aria-expanded={open}
+            aria-controls="product-import-panel" onClick={() => setOpen(!open)}>
+            Import Products
+          </Button>
+        </div>
+      )}
       {open && (
         <section id="product-import-panel" aria-label="Product import" className="space-y-4 rounded-lg border border-border bg-card p-4">
           <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
             <div>
               <h2 className="text-base font-semibold">Import products</h2>
               <p className="text-xs text-muted-foreground">
-                Upload a file or fetch products from your Google Sheet.
+                Upload a file, fetch from Google Sheets or paste AI-generated JSON.
               </p>
             </div>
-            <a className="ml-auto inline-flex min-h-11 items-center gap-2 rounded text-sm font-medium text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-              href="/api/v1/admin/import/template">
-              <Download aria-hidden="true" className="size-4 shrink-0" />
-              Download Excel Template
-            </a>
+            {source !== "json" && (
+              <a className="ml-auto inline-flex min-h-11 items-center gap-2 rounded text-sm font-medium text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                href="/api/v1/admin/import/template">
+                <Download aria-hidden="true" className="size-4 shrink-0" />
+                Download Excel template
+              </a>
+            )}
           </header>
 
           {/* Source tabs */}
@@ -376,9 +381,28 @@ export function ProductImport({
             >
               Google Sheets
             </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={source === "json"}
+              onClick={() => { setSource("json"); setFileError(undefined); }}
+              className={cn(
+                "min-h-10 border-b-2 px-3 text-sm font-medium transition",
+                source === "json" ? "border-primary text-primary" : "border-transparent text-muted-foreground hover:text-foreground",
+              )}
+            >
+              JSON
+            </button>
           </div>
 
-          {source === "file" ? (
+          {source === "json" ? (
+            <JsonProductImport
+              onCommitted={onCommitted}
+              onError={onError}
+              onBusyChange={onBusyChange}
+              onViewProducts={onViewProducts}
+            />
+          ) : source === "file" ? (
             <>
               <input ref={input} aria-label="Product import file" type="file" accept=".csv,.xlsx" hidden
                 disabled={!!busy} onChange={(event) => selectFiles(event.currentTarget.files)} />
@@ -437,13 +461,12 @@ export function ProductImport({
                   </div>
                 ) : (
                   <button ref={dropArea} type="button" onClick={() => input.current?.click()}
-                    className="flex w-full cursor-pointer flex-col items-center gap-1 rounded-lg px-4 py-6 text-center focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary sm:py-7">
-                    <span className="mb-2 grid size-10 place-items-center rounded-md bg-primary/10 text-primary">
-                      <CloudUpload aria-hidden="true" className="size-5" />
+                    className="flex w-full cursor-pointer flex-col items-center gap-1 rounded-lg px-4 py-4 text-center focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary sm:py-5">
+                    <span className="mb-1.5 grid size-9 place-items-center rounded-md bg-primary/10 text-primary">
+                      <CloudUpload aria-hidden="true" className="size-4" />
                     </span>
                     <span className="text-sm font-semibold">Drag and drop your file here</span>
-                    <span className="text-sm text-muted-foreground">or <span className="font-medium text-primary">browse files</span> from your device</span>
-                    <span className="mt-1 text-xs text-muted-foreground">CSV, XLSX · Up to 5,000 rows (batches of 200)</span>
+                    <span className="text-xs text-muted-foreground">or <span className="font-medium text-primary">browse files</span> from your device · CSV, XLSX up to 5,000 rows</span>
                   </button>
                 )}
               </div>
@@ -474,12 +497,13 @@ export function ProductImport({
                       rel="noreferrer"
                       className="inline-flex min-h-9 items-center gap-1 text-xs font-medium text-primary hover:underline"
                     >
-                      Open Google Sheet <ExternalLink className="size-3.5" />
+                      Open sheet <ExternalLink className="size-3.5" />
                     </a>
                     <Button
                       type="button"
                       variant="ghost"
                       size="sm"
+                      className="normal-case tracking-normal"
                       onClick={() => {
                         setSheetInput(sheetUrl);
                         setEditingSheet(true);
@@ -530,15 +554,17 @@ export function ProductImport({
                     <Button
                       type="button"
                       disabled={!!busy}
+                      className="normal-case tracking-normal"
                       onClick={fetchFromGoogleSheets}
                     >
                       <RefreshCw className={cn("mr-1.5 size-4", busy === "preview" && "animate-spin")} />
-                      {busy === "preview" ? "Fetching..." : "Fetch"}
+                      {busy === "preview" ? "Fetching..." : "Fetch from sheet"}
                     </Button>
                     <Button
                       type="button"
                       variant="outline"
                       disabled={!!busy}
+                      className="normal-case tracking-normal"
                       onClick={copyInventoryForSheet}
                     >
                       {syncCopied ? (
@@ -547,104 +573,71 @@ export function ProductImport({
                         </>
                       ) : (
                         <>
-                          <Copy className="mr-1.5 size-4" /> Sync
+                          <Copy className="mr-1.5 size-4" /> Copy data to sheet
                         </>
                       )}
                     </Button>
                   </div>
                   <p className="text-xs text-muted-foreground">
-                    <strong>Fetch</strong> pulls Sheet edits into the preview.{" "}
-                    <strong>Sync</strong> copies latest inventory and new products to paste into cell A1.
+                    <strong>Fetch from sheet</strong> pulls Sheet edits into the preview.{" "}
+                    <strong>Copy data to sheet</strong> copies latest inventory and new products to paste into cell A1.
                   </p>
                 </div>
               )}
             </div>
           )}
 
-          {fileError && <p role="alert" className="text-sm text-destructive">{fileError}</p>}
-          <p className="flex items-start gap-2 text-sm text-muted-foreground">
-            <Info aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-            Blank cells keep existing values. Products missing from the sheet are not deleted.
-          </p>
-
-          {batchProgress ? (
-            <div className="space-y-2 rounded-lg border border-border bg-background p-3 text-sm">
-              <div className="flex items-center justify-between text-xs font-medium">
-                <span>
-                  {batchProgress.processed} of {batchProgress.total} records processed · Batch {batchProgress.currentBatch} of {batchProgress.totalBatches}
-                </span>
-                <span>{Math.round((batchProgress.processed / batchProgress.total) * 100)}%</span>
-              </div>
-              <progress
-                max={batchProgress.total}
-                value={batchProgress.processed}
-                className="h-2 w-full"
-              />
-              <p className="text-xs text-muted-foreground">
-                Created {batchProgress.created} · Updated {batchProgress.updated} · Unchanged {batchProgress.unchanged} · Failed {batchProgress.failed}
-              </p>
-              {batchProgress.failedBatchIndex !== null ? (
-                <Button
-                  type="button"
-                  size="sm"
-                  onClick={() => void commitBatches(batchProgress.failedBatchIndex!)}
-                >
-                  Retry remaining batches
-                </Button>
-              ) : null}
-            </div>
-          ) : busy ? (
-            <div className="space-y-1 text-sm">
-              <progress aria-label={busy === "preview" ? "Validating rows" : "Saving products"} />
-            </div>
-          ) : null}
-
-          {preview && (
+          {source !== "json" && (
             <>
-              <p aria-live="polite" className="text-sm font-medium">
-                New {preview.counts.created} · Updated {preview.counts.updated} · Unchanged {preview.counts.skipped} · Invalid {preview.counts.invalid}
+              {fileError && <p role="alert" className="text-sm text-destructive">{fileError}</p>}
+              <p className="flex items-start gap-2 text-sm text-muted-foreground">
+                <Info aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+                Blank cells keep existing values. Products missing from the sheet are not deleted.
               </p>
-              {preview.counts.invalid > 0 && (
-                <Button type="button" variant="outline" onClick={() => downloadErrors(preview)}>
-                  Download Error Report
-                </Button>
-              )}
-              <div className="max-h-96 overflow-auto">
-                <table className="w-full text-left text-sm">
-                  <caption className="sr-only">Product import preview</caption>
-                  <thead><tr>
-                    {["Row", "Product SKU", "Variant SKU", "Name", "Category", "Original price", "Stock quantity", "Image filename", "Result"].map((heading) => (
-                      <th key={heading} scope="col" className="p-2">{heading}</th>
-                    ))}
-                  </tr></thead>
-                  <tbody>
-                    {preview.rows.slice(0, 200).map((row) => (
-                      <tr key={row.rowNumber} className="border-t border-border align-top">
-                        <td className="p-2">{row.rowNumber}</td>
-                        <td className="p-2">{row.sku}</td>
-                        <td className="p-2">{row.variantSku}</td>
-                        <td className="p-2">{row.name}</td>
-                        <td className="p-2">{row.category}</td>
-                        <td className="p-2">{row.originalPrice || "—"}</td>
-                        <td className="p-2">{row.stockQuantity || "—"}</td>
-                        <td className="p-2">{row.imageFilename}</td>
-                        <td className="p-2">
-                          {labels[row.action]}
-                          {row.errors.length > 0 && <ul className="mt-1 list-disc pl-4 text-destructive">
-                            {row.errors.map((message, index) => <li key={index}>{message}</li>)}
-                          </ul>}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-              {!preview.committed && (
-                <Button type="button"
-                  disabled={!!busy || !preview.operationId || preview.counts.invalid > 0 || preview.counts.created + preview.counts.updated === 0}
-                  onClick={() => dialog.current?.showModal()}>
-                  Review and Confirm
-                </Button>
+
+              {batchProgress ? (
+                <div className="space-y-2 rounded-lg border border-border bg-background p-3 text-sm">
+                  <div className="flex items-center justify-between text-xs font-medium">
+                    <span>
+                      {batchProgress.processed} of {batchProgress.total} records processed · Batch {batchProgress.currentBatch} of {batchProgress.totalBatches}
+                    </span>
+                    <span>{Math.round((batchProgress.processed / batchProgress.total) * 100)}%</span>
+                  </div>
+                  <progress
+                    max={batchProgress.total}
+                    value={batchProgress.processed}
+                    className="h-2 w-full"
+                  />
+                  <p className="text-xs text-muted-foreground">
+                    Created {batchProgress.created} · Updated {batchProgress.updated} · Unchanged {batchProgress.unchanged} · Failed {batchProgress.failed}
+                  </p>
+                  {batchProgress.failedBatchIndex !== null ? (
+                    <Button
+                      type="button"
+                      size="sm"
+                      onClick={() => void commitBatches(batchProgress.failedBatchIndex!)}
+                    >
+                      Retry remaining batches
+                    </Button>
+                  ) : null}
+                </div>
+              ) : busy ? (
+                <div className="space-y-1 text-sm">
+                  <progress aria-label={busy === "preview" ? "Validating rows" : "Saving products"} />
+                </div>
+              ) : null}
+
+              {preview && (
+                <ProductImportPreview
+                  preview={preview}
+                  busy={busy}
+                  onClosePreview={() => {
+                    if (busy === "commit") return;
+                    resetFile();
+                  }}
+                  onReviewConfirm={() => dialog.current?.showModal()}
+                  onDownloadErrors={() => downloadErrors(preview)}
+                />
               )}
             </>
           )}

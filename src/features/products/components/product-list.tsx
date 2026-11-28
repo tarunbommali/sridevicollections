@@ -1,45 +1,313 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import {
+  ChevronDown,
+  ChevronRight,
+  Columns3,
+  Download,
+  Package,
+  Upload,
+} from "lucide-react";
 import { ProductErrorToast } from "./product-error-toast";
 import { Button } from "@/components/ui/button";
+import { TablePagination } from "@/components/shared/table-pagination";
 import { ProductImport } from "./product-import";
+import { ProductRowActions } from "./product-row-actions";
+import { ProductMergeDialog } from "./product-merge-dialog";
+import { ProductConvertVariantDialog } from "./product-convert-variant-dialog";
 import type { CategoryRow } from "@/features/categories/service";
-import type { ProductWithVariants } from "@/features/products/service";
+import type { ProductWithVariants, VariantRow } from "@/features/products/service";
 import type { ProductStatusAction } from "@/features/products/schemas";
+import { cn } from "@/lib/utils";
 
 interface ProductListProps {
   initialProducts: ProductWithVariants[];
+  initialTotal?: number;
+  serverPaginated?: boolean;
   categories: CategoryRow[];
   initialGoogleSheet?: { url: string | null; lastFetchedAt: string | null };
 }
 
+type OptionalProductColumn =
+  | "status"
+  | "category"
+  | "variants"
+  | "brand"
+  | "description"
+  | "variant_sku"
+  | "variant_name"
+  | "selling_unit"
+  | "units_per_pack"
+  | "purchase_cost"
+  | "original_price"
+  | "selling_price"
+  | "stock_quantity"
+  | "low_stock_threshold"
+  | "requires_expiry"
+  | "expiry_date"
+  | "is_featured"
+  | "is_clearance"
+  | "is_best_deal"
+  | "image";
+
+const OPTIONAL_COLUMNS: Array<{
+  id: OptionalProductColumn;
+  label: string;
+  widthClass: string;
+  numeric?: boolean;
+}> = [
+  { id: "status", label: "Product status", widthClass: "w-[120px] min-w-[120px]" },
+  { id: "category", label: "Category", widthClass: "w-[150px] min-w-[150px]" },
+  { id: "variants", label: "Variants", widthClass: "w-[120px] min-w-[120px]" },
+  { id: "brand", label: "Brand", widthClass: "w-[120px] min-w-[120px]" },
+  { id: "description", label: "Description", widthClass: "w-[220px] min-w-[220px]" },
+  { id: "variant_sku", label: "Variant SKU", widthClass: "w-[140px] min-w-[140px]" },
+  { id: "variant_name", label: "Variant name", widthClass: "w-[130px] min-w-[130px]" },
+  { id: "selling_unit", label: "Selling unit", widthClass: "w-[100px] min-w-[100px]" },
+  { id: "units_per_pack", label: "Units per pack", widthClass: "w-[110px] min-w-[110px]", numeric: true },
+  { id: "purchase_cost", label: "Purchase cost", widthClass: "w-[115px] min-w-[115px]", numeric: true },
+  { id: "original_price", label: "Original price", widthClass: "w-[115px] min-w-[115px]", numeric: true },
+  { id: "selling_price", label: "Selling price", widthClass: "w-[115px] min-w-[115px]", numeric: true },
+  { id: "stock_quantity", label: "Stock quantity", widthClass: "w-[115px] min-w-[115px]", numeric: true },
+  { id: "low_stock_threshold", label: "Low stock threshold", widthClass: "w-[135px] min-w-[135px]", numeric: true },
+  { id: "requires_expiry", label: "Requires expiry", widthClass: "w-[120px] min-w-[120px]" },
+  { id: "expiry_date", label: "Expiry date", widthClass: "w-[120px] min-w-[120px]" },
+  { id: "is_featured", label: "Featured", widthClass: "w-[95px] min-w-[95px]" },
+  { id: "is_clearance", label: "Clearance", widthClass: "w-[95px] min-w-[95px]" },
+  { id: "is_best_deal", label: "Best deal", widthClass: "w-[95px] min-w-[95px]" },
+  { id: "image", label: "Image", widthClass: "w-[160px] min-w-[160px]" },
+];
+
+const ALL_OPTIONAL_COLUMN_IDS = OPTIONAL_COLUMNS.map((c) => c.id);
+
+function formatOptionalText(value: string | null | undefined): string {
+  return value && value.trim() !== "" ? value : "—";
+}
+
+function formatOptionalNumber(value: number | null | undefined, prefix = ""): string {
+  return value === null || value === undefined ? "—" : `${prefix}${value}`;
+}
+
+function formatBoolean(value: boolean | null | undefined): string {
+  if (value === null || value === undefined) return "—";
+  return value ? "Yes" : "No";
+}
+
+function ProductStatusBadge({ status }: { status: string }) {
+  const tone =
+    status === "published"
+      ? "bg-emerald-100 text-emerald-800"
+      : status === "archived"
+        ? "bg-muted text-muted-foreground"
+        : "bg-amber-100 text-amber-800";
+  return (
+    <span className={cn("inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium capitalize", tone)}>
+      {status}
+    </span>
+  );
+}
+
 export function ProductList({
   initialProducts,
+  initialTotal,
+  serverPaginated = false,
   categories,
   initialGoogleSheet,
 }: ProductListProps) {
+  const [activeTab, setActiveTab] = useState<"products" | "import">("products");
+  const [importBusy, setImportBusy] = useState(false);
+  const [downloadOpen, setDownloadOpen] = useState(false);
+  const [downloading, setDownloading] = useState(false);
+  const [columnsOpen, setColumnsOpen] = useState(false);
+  const [visibleColumns, setVisibleColumns] = useState<Set<OptionalProductColumn>>(
+    () => new Set(ALL_OPTIONAL_COLUMN_IDS),
+  );
+  const [expandedProducts, setExpandedProducts] = useState<Set<string>>(() => new Set());
+  const [expandedDescId, setExpandedDescId] = useState<string | null>(null);
+  const [mergeSource, setMergeSource] = useState<ProductWithVariants | null>(null);
+  const [convertSource, setConvertSource] = useState<ProductWithVariants | null>(null);
+  const [actionNotice, setActionNotice] = useState<{
+    message: string;
+    productId: string;
+    sku: string;
+  } | null>(null);
+
+  const downloadMenuRef = useRef<HTMLDivElement>(null);
+  const columnsMenuRef = useRef<HTMLDivElement>(null);
+
   const [products, setProducts] = useState<ProductWithVariants[]>(initialProducts);
+  const [total, setTotal] = useState<number>(initialTotal ?? initialProducts.length);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(25);
+  const [loadingPage, setLoadingPage] = useState(false);
+
   const [search, setSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [categoryFilter, setCategoryFilter] = useState("");
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
 
+  const hasMounted = useRef(false);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setDebouncedSearch(search);
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [search]);
+
+  useEffect(() => {
+    if (!downloadOpen && !columnsOpen) return;
+    function handleOutsideClick(event: MouseEvent) {
+      const target = event.target as Node;
+      if (downloadOpen && downloadMenuRef.current && !downloadMenuRef.current.contains(target)) {
+        setDownloadOpen(false);
+      }
+      if (columnsOpen && columnsMenuRef.current && !columnsMenuRef.current.contains(target)) {
+        setColumnsOpen(false);
+      }
+    }
+    function handleEscape(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setDownloadOpen(false);
+        setColumnsOpen(false);
+      }
+    }
+    document.addEventListener("mousedown", handleOutsideClick);
+    document.addEventListener("keydown", handleEscape);
+    return () => {
+      document.removeEventListener("mousedown", handleOutsideClick);
+      document.removeEventListener("keydown", handleEscape);
+    };
+  }, [downloadOpen, columnsOpen]);
+
+  async function fetchProductsPage(params: {
+    page: number;
+    pageSize: number;
+    search: string;
+    status: string;
+    categoryId: string;
+  }) {
+    setLoadingPage(true);
+    try {
+      const qs = new URLSearchParams({
+        page: String(params.page),
+        pageSize: String(params.pageSize),
+      });
+      if (params.search.trim()) qs.set("search", params.search.trim());
+      if (params.status !== "all") qs.set("status", params.status);
+      if (params.categoryId) qs.set("categoryId", params.categoryId);
+
+      const res = await fetch(`/api/v1/admin/products?${qs.toString()}`, {
+        cache: "no-store",
+      });
+      const json = await res.json();
+      if (res.ok && json.success) {
+        setProducts(json.data.products);
+        setTotal(json.data.total ?? json.data.products.length);
+        setSelectedIds([]);
+        return;
+      }
+      setError(json.error?.message ?? "Failed to load products.");
+    } catch {
+      setError("Could not load products. Please try again.");
+    } finally {
+      setLoadingPage(false);
+    }
+  }
+
+  useEffect(() => {
+    if (!serverPaginated) return;
+    if (!hasMounted.current) {
+      hasMounted.current = true;
+      return;
+    }
+    void fetchProductsPage({
+      page,
+      pageSize,
+      search: debouncedSearch,
+      status: statusFilter,
+      categoryId: categoryFilter,
+    });
+  }, [serverPaginated, page, pageSize, debouncedSearch, statusFilter, categoryFilter]);
+
+  async function refreshProducts() {
+    if (serverPaginated) {
+      await fetchProductsPage({
+        page,
+        pageSize,
+        search: debouncedSearch,
+        status: statusFilter,
+        categoryId: categoryFilter,
+      });
+      return;
+    }
+    const refreshed = await fetch("/api/v1/admin/products");
+    const refreshedJson = await refreshed.json();
+    if (refreshed.ok && refreshedJson.success) {
+      setProducts(refreshedJson.data.products);
+      setTotal(refreshedJson.data.total ?? refreshedJson.data.products.length);
+      setSelectedIds([]);
+      return;
+    }
+    throw new Error("Could not refresh products.");
+  }
+
+  async function handleDownloadExcel() {
+    if (downloading) return;
+    setDownloadOpen(false);
+    setDownloading(true);
+    setError(null);
+    try {
+      const response = await fetch("/api/v1/admin/export/products?format=xlsx", {
+        cache: "no-store",
+      });
+      if (!response.ok) {
+        setError("Could not download the latest product catalogue.");
+        return;
+      }
+      const blob = await response.blob();
+      const today = new Date().toISOString().slice(0, 10);
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `sridevi-products-${today}.xlsx`;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch {
+      setError("Could not download the latest product catalogue.");
+    } finally {
+      setDownloading(false);
+    }
+  }
+
   const categoryMap = new Map(categories.map((c) => [c.id, c.name]));
   const searchTerm = search.trim().toLowerCase();
 
-  const filtered = products.filter((product) => {
-    if (categoryFilter && product.category_id !== categoryFilter) return false;
-    if (statusFilter !== "all" && product.status !== statusFilter) {
-      return false;
-    }
-    return !searchTerm ||
-      product.name.toLowerCase().includes(searchTerm) ||
-      product.sku.toLowerCase().includes(searchTerm) ||
-      product.variants.some((variant) => variant.sku.toLowerCase().includes(searchTerm));
-  });
+  const clientFiltered = serverPaginated
+    ? products
+    : products.filter((product) => {
+        if (categoryFilter && product.category_id !== categoryFilter) return false;
+        if (statusFilter !== "all" && product.status !== statusFilter) {
+          return false;
+        }
+        return (
+          !searchTerm ||
+          product.name.toLowerCase().includes(searchTerm) ||
+          product.sku.toLowerCase().includes(searchTerm) ||
+          product.variants.some((variant) => variant.sku.toLowerCase().includes(searchTerm))
+        );
+      });
+
+  const effectiveTotal = serverPaginated ? total : clientFiltered.length;
+  const totalPages = Math.max(1, Math.ceil(effectiveTotal / pageSize));
+  const safePage = Math.min(page, totalPages);
+  const displayedRows = serverPaginated
+    ? products
+    : clientFiltered.slice((safePage - 1) * pageSize, safePage * pageSize);
 
   async function handleStatusAction(id: string, action: ProductStatusAction) {
     setError(null);
@@ -89,215 +357,589 @@ export function ProductList({
     }
   }
 
-  async function refreshProducts() {
-    const refreshed = await fetch("/api/v1/admin/products");
-    const refreshedJson = await refreshed.json();
-    if (refreshed.ok && refreshedJson.success) {
-      setProducts(refreshedJson.data.products);
-      setSelectedIds([]);
-      return;
-    }
-    throw new Error("Could not refresh products.");
-  }
-
   function toggleSelect(id: string) {
     setSelectedIds((prev) =>
       prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id],
     );
   }
 
+  const allVisibleSelected =
+    displayedRows.length > 0 && displayedRows.every((product) => selectedIds.includes(product.id));
+
+  function toggleSelectAll() {
+    if (allVisibleSelected) {
+      const visibleSet = new Set(displayedRows.map((product) => product.id));
+      setSelectedIds((prev) => prev.filter((id) => !visibleSet.has(id)));
+    } else {
+      setSelectedIds((prev) =>
+        Array.from(new Set([...prev, ...displayedRows.map((product) => product.id)])),
+      );
+    }
+  }
+
+  function toggleColumn(id: OptionalProductColumn) {
+    setVisibleColumns((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  function toggleExpandVariants(productId: string) {
+    setExpandedProducts((prev) => {
+      const next = new Set(prev);
+      if (next.has(productId)) next.delete(productId);
+      else next.add(productId);
+      return next;
+    });
+  }
+
+  const activeOptionalColumns = OPTIONAL_COLUMNS.filter((col) => visibleColumns.has(col.id));
+
+  function renderAttributeCell(
+    columnId: OptionalProductColumn,
+    product: ProductWithVariants,
+    variant: VariantRow | null,
+    isMultiVariantParent: boolean,
+  ) {
+    switch (columnId) {
+      case "status":
+        return <ProductStatusBadge status={product.status} />;
+      case "category":
+        return (
+          <span className="text-muted-foreground">
+            {product.category_id ? (categoryMap.get(product.category_id) ?? "Unknown") : "Unassigned"}
+          </span>
+        );
+      case "variants": {
+        const count = product.variants.length;
+        if (count <= 1) {
+          return <span className="tabular-nums text-muted-foreground">{count}</span>;
+        }
+        const expanded = expandedProducts.has(product.id);
+        return (
+          <button
+            type="button"
+            onClick={() => toggleExpandVariants(product.id)}
+            aria-expanded={expanded}
+            className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-medium text-primary hover:bg-primary/10"
+          >
+            {expanded ? <ChevronDown className="size-3.5" /> : <ChevronRight className="size-3.5" />}
+            <span>{count} variants</span>
+          </button>
+        );
+      }
+      case "brand":
+        return formatOptionalText(product.brand);
+      case "description": {
+        const desc = product.description ?? "";
+        if (!desc) return <span className="text-muted-foreground">—</span>;
+        if (desc.length <= 48) return desc;
+        const expanded = expandedDescId === product.id;
+        return (
+          <div>
+            <span title={desc} className={expanded ? "whitespace-pre-wrap break-words" : "line-clamp-1"}>
+              {desc}
+            </span>
+            <button
+              type="button"
+              onClick={() => setExpandedDescId(expanded ? null : product.id)}
+              className="mt-0.5 text-[11px] font-medium text-primary hover:underline"
+            >
+              {expanded ? "Show less" : "View full"}
+            </button>
+          </div>
+        );
+      }
+      case "variant_sku":
+        return isMultiVariantParent ? <span className="text-muted-foreground">Multiple</span> : formatOptionalText(variant?.sku);
+      case "variant_name":
+        return isMultiVariantParent ? <span className="text-muted-foreground">Multiple</span> : formatOptionalText(variant?.name);
+      case "selling_unit":
+        return isMultiVariantParent ? <span className="text-muted-foreground">—</span> : formatOptionalText(variant?.selling_unit);
+      case "units_per_pack":
+        return isMultiVariantParent ? "—" : formatOptionalNumber(variant?.units_per_pack);
+      case "purchase_cost":
+        return isMultiVariantParent ? "—" : formatOptionalNumber(variant?.purchase_cost, "₹");
+      case "original_price":
+        return isMultiVariantParent ? "—" : formatOptionalNumber(variant?.original_price, "₹");
+      case "selling_price":
+        return isMultiVariantParent ? "—" : formatOptionalNumber(variant?.selling_price, "₹");
+      case "stock_quantity":
+        return isMultiVariantParent ? "—" : formatOptionalNumber(variant?.stock_quantity);
+      case "low_stock_threshold":
+        return isMultiVariantParent ? "—" : formatOptionalNumber(variant?.low_stock_threshold);
+      case "requires_expiry":
+        return formatBoolean(product.requires_expiry);
+      case "expiry_date":
+        return isMultiVariantParent ? "—" : formatOptionalText(variant?.expiry_date);
+      case "is_featured":
+        return formatBoolean(product.is_featured);
+      case "is_clearance":
+        return formatBoolean(product.is_clearance);
+      case "is_best_deal":
+        return formatBoolean(product.is_best_deal);
+      case "image":
+        return isMultiVariantParent ? "—" : formatOptionalText(variant?.import_image_filename);
+    }
+  }
+
   return (
-    <div className="space-y-4">
+    <div className="flex min-h-0 flex-col gap-4">
       <ProductErrorToast error={error} onDismiss={() => setError(null)} />
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-1 flex-wrap gap-2">
-          <input
-            type="search"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search by name, product SKU, or variant SKU"
-            aria-label="Search products"
-            className="min-h-11 min-w-56 flex-1 rounded-lg border border-border bg-card px-3 text-sm"
-          />
-          <select
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-            aria-label="Filter by status"
-            className="min-h-11 rounded-lg border border-border bg-card px-3 text-sm"
-          >
-            <option value="all">All statuses</option>
-            <option value="draft">Draft</option>
-            <option value="published">Published</option>
-            <option value="unpublished">Unpublished</option>
-            <option value="archived">Archived</option>
-          </select>
-          <select
-            value={categoryFilter}
-            onChange={(e) => setCategoryFilter(e.target.value)}
-            aria-label="Filter by category"
-            className="min-h-11 max-w-full rounded-lg border border-border bg-card px-3 text-sm"
-          >
-            <option value="">All categories</option>
-            {categories.map((category) => (
-              <option key={category.id} value={category.id}>{category.name}</option>
-            ))}
-          </select>
-        </div>
-
-        <Link
-          href="/admin/products/new"
-          className="inline-flex min-h-11 items-center justify-center rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground"
+      {/* Products / Import workflow tabs */}
+      <div role="tablist" aria-label="Products sections" className="flex gap-2 border-b border-border">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === "products"}
+          disabled={importBusy}
+          onClick={() => setActiveTab("products")}
+          className={cn(
+            "inline-flex min-h-11 items-center gap-2 border-b-2 px-3 text-sm font-medium transition-colors disabled:opacity-50",
+            activeTab === "products"
+              ? "border-primary text-primary"
+              : "border-transparent text-muted-foreground hover:text-foreground",
+          )}
         >
-          New Product
-        </Link>
+          <Package aria-hidden="true" className="size-4" />
+          Products
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === "import"}
+          disabled={importBusy}
+          onClick={() => setActiveTab("import")}
+          className={cn(
+            "inline-flex min-h-11 items-center gap-2 border-b-2 px-3 text-sm font-medium transition-colors disabled:opacity-50",
+            activeTab === "import"
+              ? "border-primary text-primary"
+              : "border-transparent text-muted-foreground hover:text-foreground",
+          )}
+        >
+          <Upload aria-hidden="true" className="size-4" />
+          Import
+        </button>
       </div>
 
-      <ProductImport
-        onCommitted={refreshProducts}
-        onError={setError}
-        initialGoogleSheet={initialGoogleSheet}
-      />
+      {activeTab === "products" ? (
+        <div className="flex min-h-0 flex-col gap-3">
+          {/* Toolbar */}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-1 flex-wrap gap-2">
+              <input
+                type="search"
+                value={search}
+                onChange={(e) => {
+                  setSearch(e.target.value);
+                  setPage(1);
+                }}
+                placeholder="Search by name, product SKU, or variant SKU"
+                aria-label="Search products"
+                className="min-h-10 min-w-56 flex-1 rounded-lg border border-border bg-card px-3 text-sm"
+              />
+              <select
+                value={statusFilter}
+                onChange={(e) => {
+                  setStatusFilter(e.target.value);
+                  setPage(1);
+                }}
+                aria-label="Filter by status"
+                className="min-h-10 rounded-lg border border-border bg-card px-3 text-sm"
+              >
+                <option value="all">All statuses</option>
+                <option value="draft">Draft</option>
+                <option value="published">Published</option>
+                <option value="unpublished">Unpublished</option>
+                <option value="archived">Archived</option>
+              </select>
+              <select
+                value={categoryFilter}
+                onChange={(e) => {
+                  setCategoryFilter(e.target.value);
+                  setPage(1);
+                }}
+                aria-label="Filter by category"
+                className="min-h-10 max-w-full rounded-lg border border-border bg-card px-3 text-sm"
+              >
+                <option value="">All categories</option>
+                {categories.map((category) => (
+                  <option key={category.id} value={category.id}>{category.name}</option>
+                ))}
+              </select>
+            </div>
 
-      {selectedIds.length > 0 ? (
-        <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-accent/50 px-4 py-2 text-sm">
-          <span className="font-medium">{selectedIds.length} selected</span>
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            onClick={() => handleBulkAction("publish")}
-          >
-            Publish
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            onClick={() => handleBulkAction("unpublish")}
-          >
-            Unpublish
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            onClick={() => handleBulkAction("archive")}
-          >
-            Archive
-          </Button>
-        </div>
-      ) : null}
-
-      <div className="overflow-x-auto rounded-xl border border-border bg-card">
-        <table className="w-full text-left text-sm">
-          <thead className="border-b border-border bg-muted/50 text-xs uppercase text-muted-foreground">
-            <tr>
-              <th className="px-4 py-3">Select</th>
-              <th className="px-4 py-3">Product</th>
-              <th className="px-4 py-3">Category</th>
-              <th className="px-4 py-3">Variants</th>
-              <th className="px-4 py-3">Status</th>
-              <th className="px-4 py-3 text-right">Actions</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-border">
-            {filtered.length === 0 ? (
-              <tr>
-                <td
-                  colSpan={6}
-                  className="px-4 py-8 text-center text-muted-foreground"
+            <div className="flex flex-wrap items-center gap-2">
+              <div ref={columnsMenuRef} className="relative">
+                <Button
+                  type="button"
+                  variant="outline"
+                  aria-haspopup="menu"
+                  aria-expanded={columnsOpen}
+                  onClick={() => setColumnsOpen((prev) => !prev)}
+                  className="min-h-10 rounded-lg normal-case tracking-normal"
                 >
-                  No products found.
-                </td>
-              </tr>
-            ) : (
-              filtered.map((product) => (
-                <tr key={product.id}>
-                  <td className="px-4 py-3">
+                  <Columns3 aria-hidden="true" className="size-4" />
+                  <span>Columns</span>
+                </Button>
+                {columnsOpen && (
+                  <div
+                    role="dialog"
+                    aria-label="Visible columns"
+                    className="absolute right-0 z-30 mt-1.5 w-64 rounded-lg border border-border bg-card p-3 shadow-lg"
+                  >
+                    <div className="mb-2 flex items-center justify-between text-xs font-semibold text-foreground">
+                      <span>Visible columns</span>
+                      <span className="tabular-nums text-muted-foreground">
+                        {visibleColumns.size}/{ALL_OPTIONAL_COLUMN_IDS.length}
+                      </span>
+                    </div>
+                    <div className="admin-table-scroll max-h-60 space-y-1 pr-1">
+                      {OPTIONAL_COLUMNS.map((col) => (
+                        <label
+                          key={col.id}
+                          className="flex cursor-pointer items-center gap-2 rounded px-1.5 py-1 text-xs hover:bg-muted"
+                        >
+                          <input
+                            type="checkbox"
+                            checked={visibleColumns.has(col.id)}
+                            onChange={() => toggleColumn(col.id)}
+                            className="size-3.5"
+                          />
+                          <span>{col.label}</span>
+                        </label>
+                      ))}
+                    </div>
+                    <div className="mt-2.5 flex justify-between gap-2 border-t border-border pt-2">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="min-h-8 flex-1 text-xs normal-case tracking-normal"
+                        onClick={() => setVisibleColumns(new Set(ALL_OPTIONAL_COLUMN_IDS))}
+                      >
+                        Reset default
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="min-h-8 flex-1 text-xs normal-case tracking-normal"
+                        onClick={() => setVisibleColumns(new Set(ALL_OPTIONAL_COLUMN_IDS))}
+                      >
+                        Show all
+                      </Button>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <div ref={downloadMenuRef} className="relative">
+                <Button
+                  type="button"
+                  variant="outline"
+                  aria-haspopup="menu"
+                  aria-expanded={downloadOpen}
+                  disabled={downloading}
+                  onClick={() => setDownloadOpen((prev) => !prev)}
+                  className="min-h-10 rounded-lg normal-case tracking-normal"
+                >
+                  <Download aria-hidden="true" className="size-4" />
+                  <span>{downloading ? "Preparing..." : "Download"}</span>
+                  <ChevronDown aria-hidden="true" className="size-4 text-muted-foreground" />
+                </Button>
+                {downloadOpen && (
+                  <div
+                    role="menu"
+                    aria-label="Download options"
+                    className="absolute right-0 z-30 mt-1.5 w-60 rounded-lg border border-border bg-card p-1 shadow-lg"
+                  >
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => void handleDownloadExcel()}
+                      className="flex w-full flex-col items-start rounded-md px-3 py-2 text-left text-sm hover:bg-muted focus-visible:outline-2 focus-visible:outline-primary"
+                    >
+                      <span className="font-medium text-foreground">Download Excel</span>
+                      <span className="text-xs text-muted-foreground">
+                        Latest product data (.xlsx)
+                      </span>
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              <Link
+                href="/admin/products/new"
+                className="inline-flex min-h-10 items-center justify-center rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary-hover"
+              >
+                New product
+              </Link>
+            </div>
+          </div>
+
+          {selectedIds.length > 0 ? (
+            <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-accent/50 px-4 py-2 text-sm">
+              <span className="font-medium">{selectedIds.length} selected</span>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="normal-case tracking-normal"
+                onClick={() => handleBulkAction("publish")}
+              >
+                Publish
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="normal-case tracking-normal"
+                onClick={() => handleBulkAction("unpublish")}
+              >
+                Unpublish
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="normal-case tracking-normal"
+                onClick={() => handleBulkAction("archive")}
+              >
+                Archive
+              </Button>
+            </div>
+          ) : null}
+
+          {/* Spreadsheet-style Products table */}
+          <div className="admin-table-scroll min-h-0 max-h-[min(62dvh,36rem)] flex-1 rounded-xl border border-border bg-card">
+            <table className="w-full min-w-max border-collapse text-left text-sm">
+              <thead className="sticky top-0 z-20 border-b border-border bg-secondary text-xs font-semibold text-foreground">
+                <tr>
+                  <th className="w-11 min-w-11 bg-secondary px-3 py-2.5 md:sticky md:left-0 md:z-30">
                     <input
                       type="checkbox"
-                      checked={selectedIds.includes(product.id)}
-                      onChange={() => toggleSelect(product.id)}
-                      aria-label={`Select ${product.name}`}
+                      checked={allVisibleSelected}
+                      onChange={toggleSelectAll}
+                      disabled={displayedRows.length === 0}
+                      aria-label="Select all visible products"
                       className="size-4"
                     />
-                  </td>
-                  <td className="px-4 py-3">
-                    <Link
-                      href={`/admin/products/${product.id}/edit`}
-                      className="font-medium text-foreground hover:text-primary"
-                    >
-                      {product.name}
-                    </Link>
-                    <p className="font-mono text-xs text-muted-foreground">
-                      {product.sku}
-                    </p>
-                  </td>
-                  <td className="px-4 py-3 text-muted-foreground">
-                    {categoryMap.get(product.category_id) ?? "Unknown"}
-                  </td>
-                  <td className="px-4 py-3">{product.variants.filter((variant) => variant.is_active).length}</td>
-                  <td className="px-4 py-3">
-                    <span className="inline-flex rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium capitalize">
-                      {product.status}
-                    </span>
-                  </td>
-                  <td className="px-4 py-3 text-right">
-                    <div className="flex justify-end gap-2">
-                      {product.status === "published" ? (
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="outline"
-                          onClick={() =>
-                            handleStatusAction(product.id, "unpublish")
-                          }
-                        >
-                          Unpublish
-                        </Button>
-                      ) : product.status === "archived" ? (
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="outline"
-                          onClick={() =>
-                            handleStatusAction(product.id, "restore")
-                          }
-                        >
-                          Restore
-                        </Button>
-                      ) : (
-                        <Button
-                          type="button"
-                          size="sm"
-                          onClick={() =>
-                            handleStatusAction(product.id, "publish")
-                          }
-                        >
-                          Publish
-                        </Button>
+                  </th>
+                  <th className="w-[230px] min-w-[230px] bg-secondary px-3 py-2.5 max-md:sticky max-md:left-0 max-md:z-30 max-md:border-r max-md:border-border md:sticky md:left-11 md:z-30">
+                    Product
+                  </th>
+                  <th className="w-[88px] min-w-[88px] bg-secondary px-2 py-2.5 md:sticky md:left-[274px] md:z-30 md:border-r md:border-border">
+                    Actions
+                  </th>
+                  {activeOptionalColumns.map((col) => (
+                    <th
+                      key={col.id}
+                      className={cn(
+                        "whitespace-nowrap bg-secondary px-3 py-2.5",
+                        col.widthClass,
+                        col.numeric && "text-right",
                       )}
-                      {product.status !== "archived" ? (
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="outline"
-                          onClick={() =>
-                            handleStatusAction(product.id, "archive")
-                          }
-                        >
-                          Archive
-                        </Button>
-                      ) : null}
-                    </div>
-                  </td>
+                    >
+                      {col.label}
+                    </th>
+                  ))}
                 </tr>
-              ))
-            )}
-          </tbody>
-        </table>
-      </div>
+              </thead>
+              <tbody className={cn("divide-y divide-border", loadingPage && "opacity-60")}>
+                {displayedRows.length === 0 ? (
+                  <tr>
+                    <td
+                      colSpan={3 + activeOptionalColumns.length}
+                      className="px-4 py-8 text-center text-muted-foreground"
+                    >
+                      No products found.
+                    </td>
+                  </tr>
+                ) : (
+                  displayedRows.flatMap((product) => {
+                    const isMulti = product.variants.length > 1;
+                    const primaryVariant = product.variants[0] ?? null;
+                    const isExpanded = isMulti && expandedProducts.has(product.id);
+
+                    const parentRow = (
+                      <tr key={product.id} className="min-h-12 bg-card align-middle transition-colors hover:bg-muted/40">
+                        <td className="w-11 min-w-11 bg-card px-3 py-2 md:sticky md:left-0 md:z-10">
+                          <input
+                            type="checkbox"
+                            checked={selectedIds.includes(product.id)}
+                            onChange={() => toggleSelect(product.id)}
+                            aria-label={`Select ${product.name}`}
+                            className="size-4"
+                          />
+                        </td>
+                        <td className="w-[230px] min-w-[230px] bg-card px-3 py-2 max-md:sticky max-md:left-0 max-md:z-10 max-md:border-r max-md:border-border md:sticky md:left-11 md:z-10">
+                          <Link
+                            href={`/admin/products/${product.id}/edit`}
+                            className="block truncate font-medium text-foreground hover:text-primary"
+                            title={product.name}
+                          >
+                            {product.name}
+                          </Link>
+                          <p className="font-mono text-xs text-muted-foreground">
+                            {product.sku}
+                          </p>
+                        </td>
+                        <td className="w-[88px] min-w-[88px] bg-card px-2 py-2 md:sticky md:left-[274px] md:z-10 md:border-r md:border-border">
+                          <ProductRowActions
+                            product={product}
+                            onStatusAction={handleStatusAction}
+                            onMerge={(item) => setMergeSource(item)}
+                            onConvertVariant={(item) => setConvertSource(item)}
+                          />
+                        </td>
+                        {activeOptionalColumns.map((col) => (
+                          <td
+                            key={col.id}
+                            className={cn(
+                              "px-3 py-2 text-[13px]",
+                              col.widthClass,
+                              col.numeric && "text-right tabular-nums",
+                            )}
+                          >
+                            {renderAttributeCell(col.id, product, primaryVariant, isMulti)}
+                          </td>
+                        ))}
+                      </tr>
+                    );
+
+                    if (!isExpanded) return [parentRow];
+
+                    const variantRows = product.variants.map((variant) => (
+                      <tr
+                        key={`${product.id}:${variant.id}`}
+                        className="min-h-11 bg-muted/25 align-middle text-xs"
+                      >
+                        <td className="w-11 min-w-11 bg-[#FAF6F4] px-3 py-2 md:sticky md:left-0 md:z-10" />
+                        <td className="w-[230px] min-w-[230px] bg-[#FAF6F4] px-3 py-2 pl-6 max-md:sticky max-md:left-0 max-md:z-10 max-md:border-r max-md:border-border md:sticky md:left-11 md:z-10">
+                          <span className="font-medium text-foreground">{variant.name}</span>
+                          <p className="font-mono text-[11px] text-muted-foreground">
+                            {variant.sku}
+                          </p>
+                        </td>
+                        <td className="w-[88px] min-w-[88px] bg-[#FAF6F4] px-2 py-2 md:sticky md:left-[274px] md:z-10 md:border-r md:border-border" />
+                        {activeOptionalColumns.map((col) => (
+                          <td
+                            key={col.id}
+                            className={cn(
+                              "px-3 py-2 text-[12px]",
+                              col.widthClass,
+                              col.numeric && "text-right tabular-nums",
+                            )}
+                          >
+                            {col.id === "variants"
+                              ? variant.is_default
+                                ? "Default"
+                                : "Variant"
+                              : col.id === "status" ||
+                                  col.id === "category" ||
+                                  col.id === "brand" ||
+                                  col.id === "description" ||
+                                  col.id === "requires_expiry" ||
+                                  col.id === "is_featured" ||
+                                  col.id === "is_clearance" ||
+                                  col.id === "is_best_deal"
+                                ? "—"
+                                : renderAttributeCell(col.id, product, variant, false)}
+                          </td>
+                        ))}
+                      </tr>
+                    ));
+
+                    return [parentRow, ...variantRows];
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+
+          {actionNotice && (
+            <div
+              role="status"
+              className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm text-emerald-950"
+            >
+              <span>{actionNotice.message}</span>
+              <div className="flex items-center gap-3">
+                <Link
+                  href={`/admin/products/${actionNotice.productId}/edit`}
+                  className="text-xs font-semibold text-primary hover:underline"
+                >
+                  Open {actionNotice.sku}
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => setActionNotice(null)}
+                  className="text-xs text-muted-foreground hover:text-foreground"
+                >
+                  Dismiss
+                </button>
+              </div>
+            </div>
+          )}
+
+          <TablePagination
+            total={effectiveTotal}
+            page={safePage}
+            pageSize={pageSize}
+            disabled={loadingPage}
+            onPageChange={setPage}
+            onPageSizeChange={(nextSize) => {
+              setPageSize(nextSize);
+              setPage(1);
+            }}
+          />
+        </div>
+      ) : (
+        <ProductImport
+          embedded
+          onCommitted={refreshProducts}
+          onError={setError}
+          onBusyChange={setImportBusy}
+          onViewProducts={() => setActiveTab("products")}
+          initialGoogleSheet={initialGoogleSheet}
+        />
+      )}
+
+      {mergeSource && (
+        <ProductMergeDialog
+          sourceProduct={mergeSource}
+          categories={categories}
+          onClose={() => setMergeSource(null)}
+          onMerged={async ({ targetId, targetSku }) => {
+            setMergeSource(null);
+            setActionNotice({
+              message: "Product merged successfully.",
+              productId: targetId,
+              sku: targetSku,
+            });
+            await refreshProducts();
+          }}
+        />
+      )}
+
+      {convertSource && (
+        <ProductConvertVariantDialog
+          sourceProduct={convertSource}
+          onClose={() => setConvertSource(null)}
+          onConverted={async ({ parentId, parentSku }) => {
+            setConvertSource(null);
+            setActionNotice({
+              message: "Product converted to variant successfully.",
+              productId: parentId,
+              sku: parentSku,
+            });
+            await refreshProducts();
+          }}
+        />
+      )}
     </div>
   );
 }

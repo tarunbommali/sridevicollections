@@ -1,2 +1,2 @@
 # Review Code
-Act as a senior full-stack engineer. Read AGENTS.md and relevant docs. Review the selected diff for correctness, security, business rules and regressions; report findings with file references. Do not change approved scope or production resources. Report actual results and assumptions.
+Read [AGENTS.md](../AGENTS.md) and the affected contracts. Review the selected diff for correctness, security, business rules and regressions. Check public interfaces and deployment references when reviewing removals. Report findings with file references and distinguish observed results from assumptions.

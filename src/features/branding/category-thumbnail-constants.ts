@@ -22,7 +22,7 @@ export function normalizeHexColor(value: string): string | null {
   return null;
 }
 
-export interface CategoryThumbnailPromptInput {
+interface CategoryThumbnailPromptInput {
   categoryName: string;
   backgroundHex: string;
 }

@@ -45,7 +45,7 @@ export function getCloudinaryConfig() {
   };
 }
 
-export interface VerifiedCloudinaryAsset {
+interface VerifiedCloudinaryAsset {
   publicId: string;
   assetId: string;
   secureUrl: string;

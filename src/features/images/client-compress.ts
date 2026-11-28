@@ -1,6 +1,6 @@
 export const MAX_RAW_UPLOAD_BYTES = 20 * 1024 * 1024; // 20 MB
-export const MAX_PROCESSED_BYTES = 1 * 1024 * 1024; // 1 MB
-export const MAX_DIMENSION_PX = 1200;
+const MAX_PROCESSED_BYTES = 1 * 1024 * 1024; // 1 MB
+const MAX_DIMENSION_PX = 1200;
 
 const ALLOWED_INPUT_TYPES = new Set([
   "image/jpeg",

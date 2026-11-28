@@ -1,6 +1,6 @@
 # Database design
 
-The ordered [migrations](../supabase/migrations/) define the schema. The table below lists key fields. Prices use whole-rupee integers, aggregates use bigint, and expiry uses calendar dates.
+The [MVP baseline](../supabase/migrations/20261128041155_mvp_baseline.sql) defines the schema for fresh installations. New changes use versioned migrations. Prices use whole-rupee integers, aggregates use bigint, and expiry uses calendar dates.
 
 | Table | Principal fields |
 |---|---|
@@ -18,7 +18,7 @@ The ordered [migrations](../supabase/migrations/) define the schema. The table b
 | coupon_targets | coupon_id, product_id or category_id |
 | product_price_comparisons | product_id, variant_id optional, platform_name, competitor_product_name, competitor_price, delivery_charge nullable, comparison_type, product_url, last_verified_at, is_active |
 | delivery_zones | name, minimum_order_amount, delivery_charge, free_delivery_threshold nullable, is_active, display_order |
-| store_settings | singleton id=1, store_name, address, contact_number, whatsapp_number, opening_hours, ordering_enabled, home_delivery_enabled, pickup_enabled, default_language, default_low_stock_threshold, payment_qr_public_id, payment_qr_asset_id |
+| store_settings | singleton id=1, store_name, address, contact_number, whatsapp_number, opening_hours, ordering_enabled, home_delivery_enabled, pickup_enabled, default_language, default_low_stock_threshold, payment_qr_public_id, payment_qr_asset_id, google_sheets_import_url, google_sheets_last_fetched_at, website_share_coupon_id, website_share_message_en, website_share_message_te |
 | revenue_entries | entry_date, amount, category_id optional, description, recorded_by, voided_at, voided_by |
 | image_upload_sessions | product_id, admin_id, expected_public_id, purpose, status, expires_at |
 | image_cleanup_jobs | public_id, asset_id, delivery_type, status, attempts, next_retry_at, last_error |
@@ -31,13 +31,13 @@ The app uses `adjust_stock`, `set_counted_stock`, and `sell_combo` for inventory
 
 The repository has no current application calls to `generate_product_sku`, `get_combo_stock`, or `public_product_variants`. Check hosted database usage and external clients before changing or removing these objects.
 
-Migration `20261126000013_product_import.sql` makes variant selling prices nullable and stores spreadsheet image filenames as variant references. The active-admin import RPC applies the batch and its stock movements in one transaction. It uses the existing audit log to identify safe retries.
+Variant selling prices remain nullable, and spreadsheet image filenames are stored as variant references. The active-admin import RPC applies the batch and its stock movements in one transaction. It uses the existing audit log to identify safe retries.
 
 ## Migration and access notes
 
-- `20261127000001_import_selling_price.sql` supports separate spreadsheet selling prices and MRP.
-- `20261127035548_counted_stock.sql` adds opening counts and corrections with an expected stock value for concurrent changes.
-- `20261127060503_promotional_announcements.sql` adds scheduled announcements and optional coupon caps. Public announcement access is limited to active campaigns within their schedule.
+- The baseline includes separate spreadsheet selling prices and MRP, counted stock with a concurrency check, scheduled announcements, coupon caps, and private saved sheet settings.
+- The public website share view exposes only the selected eligible coupon and campaign copy. Deleting the coupon clears the store settings reference.
+- The image cleanup route uses a server-only `service_role` client with an explicit `SELECT, UPDATE` grant on its queue. Application media is hosted in Cloudinary.
 - Customer order attempts are browser-local. The schema covers the catalogue, inventory, promotions, configuration, media and admin records.
 
 See the [Supabase setup guide](../supabase/README.md) for migration verification and disposable-database tests.

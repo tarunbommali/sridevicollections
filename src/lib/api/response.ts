@@ -1,11 +1,11 @@
 import { NextResponse } from "next/server";
 
-export interface ApiSuccessBody<T> {
+interface ApiSuccessBody<T> {
   success: true;
   data: T;
 }
 
-export interface ApiErrorBody {
+interface ApiErrorBody {
   success: false;
   error: {
     code: string;

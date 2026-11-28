@@ -6,7 +6,7 @@ import type {
 } from "@/features/revenue/schemas";
 import type { Database } from "@/types/database.types";
 
-export type RevenueEntryRow =
+type RevenueEntryRow =
   Database["public"]["Tables"]["revenue_entries"]["Row"];
 
 export async function listRevenueEntries(): Promise<RevenueEntryRow[]> {

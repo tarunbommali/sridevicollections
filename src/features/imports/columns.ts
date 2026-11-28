@@ -6,7 +6,10 @@ export const importColumns = [
   "image_filename",
 ] as const;
 
+export type ImportColumn = (typeof importColumns)[number];
+
 export type ImportAction = "create_draft" | "update" | "skipped" | "error";
+
 export interface ImportPreviewRow {
   rowNumber: number;
   sku: string;
@@ -16,9 +19,13 @@ export interface ImportPreviewRow {
   originalPrice: string;
   stockQuantity: string;
   imageFilename: string;
+  values?: Partial<Record<ImportColumn, string>>;
+  previousValues?: Partial<Record<ImportColumn, string>>;
+  changedColumns?: ImportColumn[];
   action: ImportAction;
   errors: string[];
 }
+
 export interface ImportPreview {
   rows: ImportPreviewRow[];
   counts: { created: number; updated: number; invalid: number; skipped: number };

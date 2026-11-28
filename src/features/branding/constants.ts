@@ -1,4 +1,4 @@
-export interface PlatformResolution {
+interface PlatformResolution {
   id: string;
   label: string;
   dimensions: string;
@@ -270,7 +270,7 @@ export interface CampaignFormState {
   includeStoreDetails: boolean;
 }
 
-export interface ResolvedOfferCopy {
+interface ResolvedOfferCopy {
   primaryText: string;
   strikethroughText: string | null;
   subtext: string | null;

@@ -141,12 +141,12 @@ describe("Phase 4 image validation & signing", () => {
     const rpcSql = fs.readFileSync(
       path.resolve(
         import.meta.dirname,
-        "../../supabase/migrations/20261126000011_image_rpc.sql",
+        "../../supabase/migrations/20261128041155_mvp_baseline.sql",
       ),
       "utf8",
     );
     expect(rpcSql).toContain("Maximum of 4 images allowed per product");
-    expect(rpcSql).toContain("set search_path = ''");
-    expect(rpcSql).toContain("revoke all on function public.register_product_image");
+    expect(rpcSql).toMatch(/set search_path (?:=|to) ''/i);
+    expect(rpcSql).toContain('REVOKE ALL ON FUNCTION "public"."register_product_image"');
   });
 });

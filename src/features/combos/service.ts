@@ -4,7 +4,7 @@ import { getExpiryStatus } from "@/features/inventory/service";
 import type { ComboComponentInput } from "@/features/combos/schemas";
 import type { Database } from "@/types/database.types";
 
-export type ComboComponentRow =
+type ComboComponentRow =
   Database["public"]["Tables"]["combo_components"]["Row"];
 
 /**

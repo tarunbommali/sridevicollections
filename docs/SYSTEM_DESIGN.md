@@ -15,9 +15,10 @@ flowchart TD
 ## Storefront data and caching
 
 - Next.js Cache Components cache public categories and store metadata. The current cache profile uses 30 seconds stale, 60 seconds revalidation and 300 seconds expiry. Admin category and store settings mutations invalidate the corresponding tags. Request-time catalogue, product details, offers and checkout rules use current data.
-- Shop streams results behind a layout-matched placeholder. Product details stream optional recommendations after the core page. The homepage reads categories and store details in parallel and looks up product-image fallbacks when needed.
-- Search suggestions are debounced and superseded requests are cancelled. Cards request responsive Cloudinary renditions, lazy-load offscreen images and load alternate photos on mouse hover. Announcement polling skips hidden tabs.
+- Shop streams results behind a layout-matched placeholder. Product details stream optional recommendations after the core page. The homepage reads categories and store details in parallel. Category tiles prefer the configured thumbnail and use a catalogue product photo when available. Tiles keep a placeholder when no image is available or an image fails.
+- The shared navbar search uses a single dialog on mobile and desktop. It waits 300 ms before requesting suggestions and cancels superseded requests. The public endpoint ranks published products, fetches images for the shortlisted IDs, and matches active collections using existing category records. Cards request responsive Cloudinary renditions, lazy-load offscreen images and load alternate photos on mouse hover. Announcement polling skips hidden tabs.
 - Cart and checkout can reuse a successful issue-free validation preview for identical inputs for up to 10 seconds in the same browser runtime. Preparing the WhatsApp draft always runs server validation again.
+- Opening a website share dialog requests the current eligible coupon without caching. Browser sharing uses the selected language and canonical storefront URL. The post-send sharing action passes only the message type into the same component.
 
 ## State and order lifecycle
 

@@ -12,13 +12,13 @@ import { readLocalOrders, type LocalOrder } from "@/features/checkout/local-orde
 export const CART_STORAGE_KEY = "slc-cart-v1";
 export const MAX_CART_LINES = 50;
 
-export interface LocalCartItem {
+interface LocalCartItem {
   variantId: string;
   productId?: string;
   quantity: number;
 }
 
-export interface LocalCartState {
+interface LocalCartState {
   items: LocalCartItem[];
   couponCode: string | null;
   appliedOrderIds?: string[];
@@ -29,6 +29,7 @@ type CartAction =
   | { type: "ADD_ITEM"; variantId: string; productId?: string; quantity: number; availableStock?: number }
   | { type: "SET_PRODUCT_IDS"; items: ReadonlyArray<{ variantId: string; productId: string }> }
   | { type: "SET_QUANTITY"; variantId: string; quantity: number }
+  | { type: "ADJUST_QUANTITY"; variantId: string; delta: -1 | 1; availableStock: number }
   | { type: "REMOVE_ITEM"; variantId: string }
   | { type: "SET_COUPON"; couponCode: string | null }
   | { type: "APPLY_SENT_ORDER"; order: Pick<LocalOrder, "id" | "items"> }
@@ -102,6 +103,11 @@ export function cartReducer(
         return { ...item, productId };
       });
       return changed ? { ...state, items } : state;
+    }
+    case "ADJUST_QUANTITY": {
+      const item = state.items.find((line) => line.variantId === action.variantId);
+      if (!item || (action.delta === 1 && item.quantity >= Math.min(999, action.availableStock))) return state;
+      return cartReducer(state, { type: "SET_QUANTITY", variantId: item.variantId, quantity: item.quantity + action.delta });
     }
     case "SET_QUANTITY": {
       if (action.quantity <= 0) {

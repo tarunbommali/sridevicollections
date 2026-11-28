@@ -1,7 +1,7 @@
 import { createClient } from "@/lib/server";
 import { readAllPages } from "@/lib/supabase/pagination";
 
-export interface DashboardMetrics {
+interface DashboardMetrics {
   actualRevenueTotal: number;
   estimatedRevenueTotal: number;
   retailValuation: number;

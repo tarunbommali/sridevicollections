@@ -43,13 +43,10 @@
   /* Status colors */
   --success: #16794A;
   --success-text: #12653E;
-  --success-background: #E7F5EC;
 
   --destructive: #B42318;
-  --destructive-background: #FDECEA;
 
   --warning: #855B18;
-  --warning-background: #FFF4D9;
 
   --whatsapp: #128C7E;
   --overlay: #241C20;
@@ -61,16 +58,10 @@
   --accent-foreground: var(--foreground);
   --destructive-foreground: #FFFFFF;
 
-  /* Component sizes */
-  --header-height: 64px;
-  --bottom-nav-height: 64px;
-  --control-height: 44px;
   --container-width: 1280px;
 
   /* Border radius */
   --radius-control: 8px;
-  --radius-card: 12px;
-  --radius-banner: 16px;
 
   accent-color: var(--primary);
 }
@@ -105,14 +96,11 @@
 
   --color-success: var(--success);
   --color-success-text: var(--success-text);
-  --color-success-background: var(--success-background);
 
   --color-destructive: var(--destructive);
   --color-destructive-foreground: var(--destructive-foreground);
-  --color-destructive-background: var(--destructive-background);
 
   --color-warning: var(--warning);
-  --color-warning-background: var(--warning-background);
 
   --color-whatsapp: var(--whatsapp);
   --color-overlay: var(--overlay);
@@ -168,18 +156,56 @@ textarea::placeholder {
   }
 }
 
-@utility shop-layout {
-  display: grid;
-  gap: 12px;
+.scrollbar-hidden {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
 
-  @variant lg {
-    grid-template-columns: 220px minmax(0, 1fr);
-    gap: 24px;
+.scrollbar-hidden::-webkit-scrollbar {
+  display: none;
+}
+
+.admin-table-scroll {
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #b7a9a5 transparent;
+}
+
+.admin-table-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.admin-table-scroll::-webkit-scrollbar-thumb {
+  background: #b7a9a5;
+  border-radius: 999px;
+}
+
+.admin-table-scroll::-webkit-scrollbar-thumb:hover {
+  background: #9c8c88;
+}
+
+.admin-table-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.shop-filter-sheet {
+  transform: translateY(100%);
+}
+
+.shop-filter-sheet:open {
+  transform: translateY(0);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .shop-filter-sheet {
+    transition: transform 180ms ease-out, display 180ms allow-discrete, overlay 180ms allow-discrete;
   }
 
-  @variant xl {
-    grid-template-columns: 240px minmax(0, 1fr);
-    gap: 32px;
+  @starting-style {
+    .shop-filter-sheet:open {
+      transform: translateY(100%);
+    }
   }
 }
 
@@ -205,7 +231,7 @@ textarea::placeholder {
 
 @utility product-detail-layout {
   display: grid;
-  gap: 20px;
+  gap: 16px;
 
   @variant lg {
     grid-template-columns: min(45%, 520px) minmax(0, 1fr);
@@ -278,46 +304,12 @@ textarea::placeholder {
   font-family: var(--font-brand);
 }
 
-/* Hero heading */
-
-.type-hero {
-  font-family: var(--font-brand);
-  font-size: clamp(1.875rem, 1.5rem + 1.6vw, 3rem);
-  font-weight: 500;
-  line-height: 1.12;
-  color: var(--primary);
-}
-
 /* Heading hierarchy */
 
 .type-h1 {
   font-size: clamp(1.625rem, 1.4rem + 1vw, 2.25rem);
   font-weight: 600;
   line-height: 1.2;
-}
-
-.type-h3 {
-  font-size: clamp(1.125rem, 1rem + 0.5vw, 1.5rem);
-  font-weight: 600;
-  line-height: 1.3;
-}
-
-.type-h4 {
-  font-size: clamp(1rem, 0.9rem + 0.4vw, 1.25rem);
-  font-weight: 600;
-  line-height: 1.4;
-}
-
-.type-h5 {
-  font-size: clamp(0.9375rem, 0.88rem + 0.25vw, 1.125rem);
-  font-weight: 500;
-  line-height: 1.4;
-}
-
-.type-h6 {
-  font-size: clamp(0.875rem, 0.83rem + 0.2vw, 1rem);
-  font-weight: 500;
-  line-height: 1.4;
 }
 
 /* Body and navigation */
@@ -344,42 +336,11 @@ textarea::placeholder {
   line-height: 1.3;
 }
 
-/* Product typography */
-
-.type-product-title {
-  font-size: clamp(0.875rem, 0.82rem + 0.25vw, 1rem);
-  font-weight: 500;
-  line-height: 1.4;
-}
-
-.type-product-detail-title {
-  font-size: clamp(1.375rem, 1.2rem + 0.75vw, 1.875rem);
-  font-weight: 600;
-  line-height: 1.3;
-}
-
-.type-price {
-  font-size: clamp(1.125rem, 1.05rem + 0.3vw, 1.25rem);
-  font-weight: 600;
-  color: var(--primary);
-  font-variant-numeric: tabular-nums;
-}
-
-.type-bottom-nav {
-  font-size: 0.75rem;
-  font-weight: 500;
-  line-height: 1.2;
-}
-
 /* =========================
    6. Responsive tokens
 ========================= */
 
 @media (min-width: 768px) {
-  :root {
-    --header-height: 76px;
-  }
-
   .type-nav {
     font-size: 1rem;
   }

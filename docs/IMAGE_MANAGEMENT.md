@@ -13,13 +13,15 @@ The editor handles one file per upload. The SKU filename mapper recognizes names
 
 ## Category thumbnails
 
-In Categories, select Edit and choose a JPEG, PNG or WebP file. The editor previews it locally and applies the same compression limits as product images. Save Changes sends the compressed file to the active-admin category endpoint, which signs the Cloudinary upload, validates the returned metadata and saves the thumbnail with the category fields. Cancel discards the selection. Use default thumbnail restores the bundled artwork or placeholder. Replacing a category thumbnail leaves the previous Cloudinary asset available for shared URLs.
+In Categories, select Edit and choose a JPEG, PNG or WebP file. The editor previews it locally and applies the same compression limits as product images. Save Changes sends the compressed file to the active-admin category endpoint, which signs the Cloudinary upload, validates the returned metadata and saves the thumbnail with the category fields. Cancel discards the selection. Use default thumbnail clears the configured image. The admin preview uses a neutral placeholder, while storefront tiles can use an available product photo. Replacing a category thumbnail leaves the previous Cloudinary asset available for shared URLs.
+
+Branding → Category Thumbnails prepares a copyable square image prompt for an existing or custom category. Upload the resulting file in Categories.
 
 ## Storefront delivery
 
 Cards render square white frames with `object-contain`. Versioned Cloudinary product URLs use 240, 360, 540 and 720 px responsive candidates with automatic format and quality. The first shop product image loads eagerly and offscreen cards load lazily. Alternate card images load on mouse hover. A failed transformed URL falls back to the original source, then to a placeholder if needed.
 
-Product detail frames preserve the entire image and use the original source. At desktop widths, each gallery frame is square and capped at 520 px. At smaller widths, the gallery supports swiping and a photo count when more than one image exists.
+Product detail photos keep the original source and use the full frame without inner padding or cropping. At desktop widths, the square photos stack in a gallery capped at 520 px. At smaller widths, photos fill the content width. Swipe or use arrow keys when multiple photos are available. Position dots appear below the image.
 
 ## Private QR and cleanup
 

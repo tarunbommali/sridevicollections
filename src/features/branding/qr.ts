@@ -1,14 +1,49 @@
 /**
- * Minimal ISO/IEC 18004 QR Code generator (Byte mode, ECC Level L, Versions 1-4).
- * Supports URLs up to 78 UTF-8 bytes without external dependencies or network calls.
+ * Minimal ISO/IEC 18004 QR Code generator (Byte mode, ECC Levels L & H, Versions 1-6).
+ * Supports URLs without external dependencies or network calls.
  */
 
-const VERSION_CONFIG = [
-  { version: 1, size: 21, dataCodewords: 19, eccCodewords: 7, align: [] as number[] },
-  { version: 2, size: 25, dataCodewords: 34, eccCodewords: 10, align: [18] },
-  { version: 3, size: 29, dataCodewords: 55, eccCodewords: 15, align: [22] },
-  { version: 4, size: 33, dataCodewords: 80, eccCodewords: 20, align: [26] },
-] as const;
+export type QrEccLevel = "L" | "H";
+
+interface VersionBlockGroup {
+  count: number;
+  data: number;
+  ecc: number;
+}
+
+interface VersionSpec {
+  version: number;
+  size: number;
+  dataCodewords: number;
+  blocks: readonly VersionBlockGroup[];
+  align: readonly number[];
+}
+
+const VERSION_CONFIG: Record<QrEccLevel, readonly VersionSpec[]> = {
+  L: [
+    { version: 1, size: 21, dataCodewords: 19, blocks: [{ count: 1, data: 19, ecc: 7 }], align: [] },
+    { version: 2, size: 25, dataCodewords: 34, blocks: [{ count: 1, data: 34, ecc: 10 }], align: [18] },
+    { version: 3, size: 29, dataCodewords: 55, blocks: [{ count: 1, data: 55, ecc: 15 }], align: [22] },
+    { version: 4, size: 33, dataCodewords: 80, blocks: [{ count: 1, data: 80, ecc: 20 }], align: [26] },
+  ],
+  H: [
+    { version: 1, size: 21, dataCodewords: 9, blocks: [{ count: 1, data: 9, ecc: 17 }], align: [] },
+    { version: 2, size: 25, dataCodewords: 16, blocks: [{ count: 1, data: 16, ecc: 28 }], align: [18] },
+    { version: 3, size: 29, dataCodewords: 26, blocks: [{ count: 2, data: 13, ecc: 22 }], align: [22] },
+    { version: 4, size: 33, dataCodewords: 36, blocks: [{ count: 4, data: 9, ecc: 16 }], align: [26] },
+    {
+      version: 5,
+      size: 37,
+      dataCodewords: 46,
+      blocks: [
+        { count: 2, data: 11, ecc: 22 },
+        { count: 2, data: 12, ecc: 22 },
+      ],
+      align: [30],
+    },
+    { version: 6, size: 41, dataCodewords: 60, blocks: [{ count: 4, data: 15, ecc: 28 }], align: [34] },
+  ],
+};
 
 const GF_EXP = new Uint8Array(512);
 const GF_LOG = new Uint8Array(256);
@@ -59,7 +94,7 @@ function rsEncode(data: Uint8Array, eccLen: number): Uint8Array {
   return res.slice(data.length);
 }
 
-function buildCodewords(bytes: Uint8Array, dataCapacity: number, eccLen: number): Uint8Array {
+function buildCodewords(bytes: Uint8Array, spec: VersionSpec): Uint8Array {
   const bits: number[] = [];
   const pushBits = (val: number, len: number) => {
     for (let i = len - 1; i >= 0; i--) {
@@ -72,11 +107,11 @@ function buildCodewords(bytes: Uint8Array, dataCapacity: number, eccLen: number)
   pushBits(bytes.length, 8);
   for (const b of bytes) pushBits(b, 8);
 
-  const maxBits = dataCapacity * 8;
+  const maxBits = spec.dataCodewords * 8;
   pushBits(0, Math.min(4, maxBits - bits.length));
   while (bits.length % 8 !== 0) bits.push(0);
 
-  const data = new Uint8Array(dataCapacity);
+  const data = new Uint8Array(spec.dataCodewords);
   for (let i = 0; i < bits.length; i += 8) {
     let byte = 0;
     for (let b = 0; b < 8; b++) byte = (byte << 1) | bits[i + b];
@@ -84,20 +119,43 @@ function buildCodewords(bytes: Uint8Array, dataCapacity: number, eccLen: number)
   }
 
   const padBytes = [0xec, 0x11];
-  for (let i = bits.length / 8, p = 0; i < dataCapacity; i++, p = (p + 1) % 2) {
+  for (let i = bits.length / 8, p = 0; i < spec.dataCodewords; i++, p = (p + 1) % 2) {
     data[i] = padBytes[p];
   }
 
-  const ecc = rsEncode(data, eccLen);
-  const all = new Uint8Array(dataCapacity + eccLen);
-  all.set(data);
-  all.set(ecc, dataCapacity);
-  return all;
+  const dataBlocks: Uint8Array[] = [];
+  const eccBlocks: Uint8Array[] = [];
+  let offset = 0;
+  for (const group of spec.blocks) {
+    for (let i = 0; i < group.count; i++) {
+      const blockData = data.slice(offset, offset + group.data);
+      offset += group.data;
+      dataBlocks.push(blockData);
+      eccBlocks.push(rsEncode(blockData, group.ecc));
+    }
+  }
+
+  const maxDataLen = Math.max(...dataBlocks.map((b) => b.length));
+  const eccLen = eccBlocks[0].length;
+  const totalLen = spec.dataCodewords + eccBlocks.length * eccLen;
+  const interleaved = new Uint8Array(totalLen);
+  let idx = 0;
+  for (let col = 0; col < maxDataLen; col++) {
+    for (const block of dataBlocks) {
+      if (col < block.length) interleaved[idx++] = block[col];
+    }
+  }
+  for (let col = 0; col < eccLen; col++) {
+    for (const block of eccBlocks) {
+      interleaved[idx++] = block[col];
+    }
+  }
+  return interleaved;
 }
 
-function bchFormatInfo(mask: number): number {
-  // ECC Level L = 01
-  const data = (0b01 << 3) | mask;
+function bchFormatInfo(mask: number, ecc: QrEccLevel): number {
+  const eccBits = ecc === "H" ? 0b10 : 0b01;
+  const data = (eccBits << 3) | mask;
   let d = data << 10;
   const poly = 0b10100110111;
   for (let i = 14; i >= 10; i--) {
@@ -106,15 +164,19 @@ function bchFormatInfo(mask: number): number {
   return ((data << 10) | d) ^ 0b101010000010010;
 }
 
-export function generateQrMatrix(text: string): boolean[][] {
+export function generateQrMatrix(
+  text: string,
+  options: { ecc?: QrEccLevel } = {},
+): boolean[][] {
+  const ecc = options.ecc ?? "L";
   const bytes = new TextEncoder().encode(text);
-  const cfg = VERSION_CONFIG.find((c) => bytes.length + 2 <= c.dataCodewords);
+  const cfg = VERSION_CONFIG[ecc].find((c) => bytes.length + 2 <= c.dataCodewords);
   if (!cfg) {
     throw new Error("QR payload exceeds supported length.");
   }
 
   const size = cfg.size;
-  const codewords = buildCodewords(bytes, cfg.dataCodewords, cfg.eccCodewords);
+  const codewords = buildCodewords(bytes, cfg);
 
   const createGrid = () => Array.from({ length: size }, () => Array<boolean>(size).fill(false));
   const reserved = createGrid();
@@ -214,7 +276,7 @@ export function generateQrMatrix(text: string): boolean[][] {
       if (maskFn(mask, r, c)) grid[r][c] = !grid[r][c];
     }
 
-    const fmt = bchFormatInfo(mask);
+    const fmt = bchFormatInfo(mask, ecc);
     const fmtBit = (idx: number) => ((fmt >>> idx) & 1) === 1;
     // Top-left format strips
     for (let i = 0; i <= 5; i++) grid[8][i] = fmtBit(14 - i);
@@ -226,7 +288,6 @@ export function generateQrMatrix(text: string): boolean[][] {
     for (let i = 0; i < 8; i++) grid[8][size - 1 - i] = fmtBit(i);
     for (let i = 0; i < 7; i++) grid[size - 1 - i][8] = fmtBit(14 - i);
 
-    // Penalty rule 1 (runs of 5+ same color) + rule 3 (1:1:3:1:1 finder-like)
     let penalty = 0;
     for (let r = 0; r < size; r++) {
       let run = 1;
@@ -262,15 +323,135 @@ export function generateQrMatrix(text: string): boolean[][] {
   return bestGrid;
 }
 
-export function qrMatrixToSvg(matrix: boolean[][], quietZone = 4): string {
-  const size = matrix.length + quietZone * 2;
+function isFinderModule(r: number, c: number, matrixSize: number): boolean {
+  const topLeft = r < 7 && c < 7;
+  const topRight = r < 7 && c >= matrixSize - 7;
+  const bottomLeft = r >= matrixSize - 7 && c < 7;
+  return topLeft || topRight || bottomLeft;
+}
+
+export interface QrRenderOptions {
+  quietZone?: number;
+  fill?: string;
+  rounded?: boolean;
+}
+
+export function qrMatrixToSvg(
+  matrix: boolean[][],
+  options: number | QrRenderOptions = 4,
+): string {
+  const {
+    quietZone = 4,
+    fill = "#211A1D",
+    rounded = false,
+  } = typeof options === "number" ? { quietZone: options } : options;
+  const matrixSize = matrix.length;
+  const size = matrixSize + quietZone * 2;
   const rects: string[] = [];
-  for (let r = 0; r < matrix.length; r++) {
-    for (let c = 0; c < matrix.length; c++) {
+  const rxAttr = rounded ? ' rx="0.28"' : "";
+
+  for (let r = 0; r < matrixSize; r++) {
+    for (let c = 0; c < matrixSize; c++) {
+      if (rounded && isFinderModule(r, c, matrixSize)) continue;
       if (matrix[r][c]) {
-        rects.push(`<rect x="${c + quietZone}" y="${r + quietZone}" width="1" height="1"/>`);
+        rects.push(`<rect x="${c + quietZone}" y="${r + quietZone}" width="1" height="1"${rxAttr}/>`);
       }
     }
   }
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${size} ${size}" shape-rendering="crispEdges"><rect width="${size}" height="${size}" fill="#FFFFFF"/><g fill="#211A1D">${rects.join("")}</g></svg>`;
+
+  const finders = rounded
+    ? [
+        [quietZone, quietZone],
+        [quietZone + matrixSize - 7, quietZone],
+        [quietZone, quietZone + matrixSize - 7],
+      ]
+        .map(
+          ([x, y]) =>
+            `<rect x="${x}" y="${y}" width="7" height="7" rx="1.2" fill="${fill}"/>` +
+            `<rect x="${x + 1}" y="${y + 1}" width="5" height="5" rx="0.7" fill="#FFFFFF"/>` +
+            `<rect x="${x + 2}" y="${y + 2}" width="3" height="3" rx="0.5" fill="${fill}"/>`,
+        )
+        .join("")
+    : "";
+
+  const shapeAttr = rounded ? "" : ' shape-rendering="crispEdges"';
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${size} ${size}"${shapeAttr}><rect width="${size}" height="${size}" fill="#FFFFFF"/><g fill="${fill}">${rects.join("")}</g>${finders}</svg>`;
+}
+
+function drawRoundedRect(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number,
+) {
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, r);
+  ctx.fill();
+}
+
+export function qrMatrixToPngBlob(
+  matrix: boolean[][],
+  options: QrRenderOptions & { sizePx?: number } = {},
+): Promise<Blob> {
+  const {
+    sizePx = 1024,
+    quietZone = 4,
+    fill = "#211A1D",
+    rounded = false,
+  } = options;
+  const matrixSize = matrix.length;
+  const cells = matrixSize + quietZone * 2;
+  const scale = Math.max(4, Math.floor(sizePx / cells));
+  const canvasSize = cells * scale;
+  const canvas = document.createElement("canvas");
+  canvas.width = canvasSize;
+  canvas.height = canvasSize;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return Promise.reject(new Error("Canvas unavailable"));
+
+  ctx.fillStyle = "#FFFFFF";
+  ctx.fillRect(0, 0, canvasSize, canvasSize);
+  ctx.fillStyle = fill;
+
+  for (let r = 0; r < matrixSize; r++) {
+    for (let c = 0; c < matrixSize; c++) {
+      if (rounded && isFinderModule(r, c, matrixSize)) continue;
+      if (matrix[r][c]) {
+        const x = (c + quietZone) * scale;
+        const y = (r + quietZone) * scale;
+        if (rounded) {
+          drawRoundedRect(ctx, x, y, scale, scale, scale * 0.28);
+        } else {
+          ctx.fillRect(x, y, scale, scale);
+        }
+      }
+    }
+  }
+
+  if (rounded) {
+    const origins = [
+      [quietZone, quietZone],
+      [quietZone + matrixSize - 7, quietZone],
+      [quietZone, quietZone + matrixSize - 7],
+    ];
+    for (const [cx, cy] of origins) {
+      const x = cx * scale;
+      const y = cy * scale;
+      ctx.fillStyle = fill;
+      drawRoundedRect(ctx, x, y, 7 * scale, 7 * scale, 1.2 * scale);
+      ctx.fillStyle = "#FFFFFF";
+      drawRoundedRect(ctx, x + scale, y + scale, 5 * scale, 5 * scale, 0.7 * scale);
+      ctx.fillStyle = fill;
+      drawRoundedRect(ctx, x + 2 * scale, y + 2 * scale, 3 * scale, 3 * scale, 0.5 * scale);
+    }
+  }
+
+  return new Promise((resolve, reject) => {
+    canvas.toBlob((blob) => {
+      if (blob) resolve(blob);
+      else reject(new Error("Failed to encode QR PNG"));
+    }, "image/png");
+  });
 }

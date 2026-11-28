@@ -1,2 +1,2 @@
 # Fix Bug
-Act as a senior full-stack engineer. Read AGENTS.md and relevant docs. Reproduce [BUG], identify root cause, add regression test and make minimal fix. Do not change approved scope or production resources. Report actual results and assumptions.
+Read [AGENTS.md](../AGENTS.md) and the relevant feature docs. Reproduce the reported behavior with local or disposable fixtures, identify the cause, and cover the fix with a regression test. Update stale behavior or verification notes and report the checks actually run.

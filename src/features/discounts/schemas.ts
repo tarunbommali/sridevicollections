@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-export const discountScopeSchema = z.enum(["product", "category", "store"]);
+const discountScopeSchema = z.enum(["product", "category", "store"]);
 export const discountTypeSchema = z.enum([
   "percentage",
   "fixed_amount",

@@ -5,7 +5,6 @@ import { ImageIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { categoryThumbnailUrlSchema } from "@/features/categories/schemas";
 import type { CategoryRow } from "@/features/categories/service";
-import { defaultCategoryThumbnail } from "@/features/categories/thumbnails";
 import { compressImageForUpload, MAX_RAW_UPLOAD_BYTES } from "@/features/images/client-compress";
 import { CatalogueImage } from "@/features/storefront/components/catalogue-image";
 
@@ -28,7 +27,7 @@ export function CategoryManager({ initialCategories }: CategoryManagerProps) {
   const customThumbnail = thumbnailUrl.trim();
   const urlPreview = customThumbnail === editingCategory?.image_url || categoryThumbnailUrlSchema.safeParse(customThumbnail).success
     ? customThumbnail
-    : editingCategory && defaultCategoryThumbnail(editingCategory.slug);
+    : undefined;
   const thumbnail = selectedThumbnail?.preview ?? urlPreview;
 
   useEffect(() => {
@@ -271,8 +270,7 @@ export function CategoryManager({ initialCategories }: CategoryManagerProps) {
           </thead>
           <tbody className="divide-y divide-border">
             {categories.map((category) => {
-              const rowThumbnail =
-                category.image_url ?? defaultCategoryThumbnail(category.slug);
+              const rowThumbnail = category.image_url;
               return (
               <tr key={category.id}>
                 <td className="px-4 py-3 font-mono text-xs">

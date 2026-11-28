@@ -21,7 +21,7 @@ export async function exportAllProducts(format: "csv" | "xlsx") {
   const rows = products.flatMap((product) => {
     const group = variantsByProduct.get(product.id) ?? [null];
     return group.map((variant) => [
-      product.sku, product.name, categoryNames.get(product.category_id) ?? "",
+      product.sku, product.name, product.category_id ? (categoryNames.get(product.category_id) ?? "") : "",
       product.brand, product.description, variant?.sku ?? null, variant?.name ?? null,
       variant?.selling_unit ?? null, variant?.units_per_pack ?? null,
       variant?.purchase_cost ?? null, variant?.original_price ?? null,

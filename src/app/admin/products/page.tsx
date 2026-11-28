@@ -1,6 +1,6 @@
 import { requireActiveAdmin } from "@/features/auth/service";
 import { listAdminCategories } from "@/features/categories/service";
-import { listAdminProducts } from "@/features/products/service";
+import { listAdminProductsPage } from "@/features/products/service";
 import { getAdminStoreSettings } from "@/features/settings/service";
 import { AdminShell } from "@/components/layouts/admin-shell";
 import { ProductList } from "@/features/products/components/product-list";
@@ -9,8 +9,8 @@ export const instant = false;
 
 export default async function AdminProductsPage() {
   const { user, profile } = await requireActiveAdmin();
-  const [products, categories, settings] = await Promise.all([
-    listAdminProducts(),
+  const [productPage, categories, settings] = await Promise.all([
+    listAdminProductsPage({ page: 1, pageSize: 25 }),
     listAdminCategories(),
     getAdminStoreSettings().catch(() => null),
   ]);
@@ -29,7 +29,9 @@ export default async function AdminProductsPage() {
           </p>
         </div>
         <ProductList
-          initialProducts={products}
+          initialProducts={productPage.products}
+          initialTotal={productPage.total}
+          serverPaginated
           categories={categories}
           initialGoogleSheet={{
             url: settings?.google_sheets_import_url ?? null,

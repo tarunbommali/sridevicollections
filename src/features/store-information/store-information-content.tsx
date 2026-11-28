@@ -4,7 +4,7 @@ import Link from "next/link";
 import { getDictionary, useLocale } from "@/components/shared/language-switcher";
 import { storeInformation, type StoreInformationKey } from "./content";
 
-const headingAnchorClass = "scroll-mt-24 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary";
+const headingAnchorClass = "scroll-mt-24 max-[363px]:scroll-mt-28 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary";
 
 export function StoreInformationContent({
   page,

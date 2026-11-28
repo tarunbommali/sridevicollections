@@ -5,7 +5,7 @@ import { LocalizedCategoryName, LocalizedText } from "@/components/shared/locali
 import { CatalogueBrowser } from "@/features/storefront/components/catalogue-browser";
 import { ShopSkeleton } from "@/features/storefront/components/shop-skeleton";
 import { CategoryTiles } from "@/features/storefront/components/mobile-shopping";
-import { catalogueQuerySchema, type CatalogueQuery } from "@/features/storefront/schemas";
+import { readShopQuery } from "@/features/storefront/shop-filters";
 import {
   getPublicStoreInfo,
   listPublicCatalogue,
@@ -25,8 +25,7 @@ export default async function ShopPage({
     if (typeof v === "string") flatParams[k] = v;
   }
 
-  const parsedQuery = catalogueQuerySchema.safeParse(flatParams);
-  const query: Partial<CatalogueQuery> = parsedQuery.success ? parsedQuery.data : {};
+  const query = readShopQuery(new URLSearchParams(flatParams));
   const browsingCategories = flatParams.view === "categories";
 
   const categories = listPublicCategories();
@@ -44,44 +43,32 @@ export default async function ShopPage({
       whatsappNumber={store?.whatsapp_number}
       showFooter={false}
       browsingCategories={browsingCategories}
-      mobileShopSearch={browsingCategories ? undefined : query.search ?? ""}
+      searchQuery={query.search}
     >
-      <h1 className="sr-only">{currentLabel}</h1>
       <Breadcrumb items={browsingCategories || category
         ? [{ label: shopLabel, href: "/shop" }, { label: currentLabel }]
         : [{ label: currentLabel }]} />
-      <Suspense fallback={<ShopSkeleton />}>
-        <ShopResults catalogue={catalogue} categories={categoryRows} browsingCategories={browsingCategories} />
-      </Suspense>
+      <h1 className="sr-only">{currentLabel}</h1>
+      {browsingCategories && (
+        <div className="md:hidden">
+          <Suspense fallback={<ShopSkeleton />}>
+            <ShopCategories catalogue={catalogue} categories={categoryRows} />
+          </Suspense>
+        </div>
+      )}
+      <div className={browsingCategories ? "hidden md:block" : undefined}>
+        <CatalogueBrowser catalogue={catalogue} categories={categoryRows.map(({ slug, name }) => ({ slug, name }))} />
+      </div>
     </StorefrontShell>
   );
 }
 
-async function ShopResults({ catalogue, categories, browsingCategories }: {
+async function ShopCategories({ catalogue, categories }: {
   catalogue: ReturnType<typeof listPublicCatalogue>;
   categories: Awaited<ReturnType<typeof listPublicCategories>>;
-  browsingCategories: boolean;
 }) {
   const result = await catalogue;
-  return (
-    <>
-      {browsingCategories && (
-        <div className="md:hidden">
-          <CategoryTiles hideHeading categories={categories} images={Object.fromEntries(
-            result.items.flatMap((item) => item.primaryImageUrl ? [[item.categorySlug, item.primaryImageUrl]] : []),
-          )} />
-        </div>
-      )}
-      <div className={browsingCategories ? "hidden md:block" : undefined}>
-        <CatalogueBrowser
-          items={result.items}
-          categories={categories}
-          total={result.total}
-          page={result.page}
-          totalPages={result.totalPages}
-          basePath="/shop"
-        />
-      </div>
-    </>
-  );
+  return <CategoryTiles hideHeading categories={categories} images={Object.fromEntries(
+    result.items.flatMap((item) => item.primaryImageUrl ? [[item.categorySlug, item.primaryImageUrl]] : []),
+  )} />;
 }

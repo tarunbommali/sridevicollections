@@ -27,6 +27,7 @@ export function useCartValidation(body: string | null, debounceMs = 0) {
     body: string;
     attempt: number;
     data?: ValidatedCartResponse;
+    previousData?: ValidatedCartResponse;
     error?: string;
   }>();
 
@@ -69,7 +70,7 @@ export function useCartValidation(body: string | null, debounceMs = 0) {
           if (Array.isArray(data.issues) && data.issues.length === 0) {
             recentPreview = { body: requestBody, data, expiresAt: Date.now() + PREVIEW_TTL_MS };
           }
-          setResult({ body: requestBody, attempt, data });
+          setResult((previous) => ({ body: requestBody, attempt, data, previousData: previous?.data }));
         }
       } catch {
         reportError(
@@ -91,6 +92,7 @@ export function useCartValidation(body: string | null, debounceMs = 0) {
   return {
     validated: current?.error ? undefined : current?.data,
     lastValidated: body ? result?.data : undefined,
+    previousValidated: current?.previousData,
     error: current?.error,
     loading: !!body && !current,
     retry: () => setAttempt((value) => value + 1),

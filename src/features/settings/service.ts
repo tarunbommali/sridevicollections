@@ -95,13 +95,10 @@ export async function updateAdminStoreSettings(
     if (input.websiteShare && error?.code === "23503") {
       throw new AppError("VALIDATION_ERROR", "The selected coupon is no longer available.", 400);
     }
-    if (input.websiteShare && (error?.code === "PGRST204" || error?.code === "42703")) {
-      throw new AppError("MIGRATION_REQUIRED", "Apply the storefront sharing migration first.", 503);
-    }
     if (error?.code === "PGRST204" || error?.code === "42703") {
       throw new AppError(
         "MIGRATION_REQUIRED",
-        "Database migration 20261127090000_google_sheets_import_setting.sql is not applied yet.",
+        "The database schema is out of date. Follow the Supabase setup or deployed database cutover guide.",
         503,
       );
     }

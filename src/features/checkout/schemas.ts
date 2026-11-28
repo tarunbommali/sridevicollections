@@ -1,9 +1,9 @@
 import { z } from "zod";
 
-export const MAX_CART_LINES = 50;
-export const MAX_ITEM_QUANTITY = 999;
+const MAX_CART_LINES = 50;
+const MAX_ITEM_QUANTITY = 999;
 
-export const cartLineInputSchema = z.object({
+const cartLineInputSchema = z.object({
   variantId: z.string().uuid("Invalid variant ID."),
   quantity: z.coerce
     .number()

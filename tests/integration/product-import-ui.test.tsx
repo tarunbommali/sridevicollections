@@ -30,7 +30,7 @@ describe("Product import panel", () => {
     render(<ProductImport onCommitted={refresh} onError={vi.fn()} />);
 
     fireEvent.click(screen.getByRole("button", { name: "Import Products" }));
-    expect(screen.getByRole("link", { name: "Download Excel Template" })).toHaveAttribute("href", "/api/v1/admin/import/template");
+    expect(screen.getByRole("link", { name: "Download Excel template" })).toHaveAttribute("href", "/api/v1/admin/import/template");
     const file = new File(["sku,variant_sku"], "products.csv");
     const area = screen.getByRole("button", { name: /Drag and drop/ });
     const transfer = { files: [file], types: ["Files"], dropEffect: "none" };
@@ -47,11 +47,11 @@ describe("Product import panel", () => {
     const dialog = screen.getByRole("dialog", { hidden: true }) as HTMLDialogElement;
     dialog.showModal = () => dialog.setAttribute("open", "");
     dialog.close = () => dialog.removeAttribute("open");
-    fireEvent.click(screen.getByRole("button", { name: "Review and Confirm" }));
+    fireEvent.click(screen.getByRole("button", { name: "Review & confirm" }));
     fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
     expect(fetch).toHaveBeenCalledTimes(1);
 
-    fireEvent.click(screen.getByRole("button", { name: "Review and Confirm" }));
+    fireEvent.click(screen.getByRole("button", { name: "Review & confirm" }));
     fireEvent.click(within(dialog).getByRole("button", { name: "Save Import" }));
     expect(await screen.findByText(/Import saved/)).toBeVisible();
     expect(fetch.mock.calls[1][0]).toBe("/api/v1/admin/import/commit");
@@ -79,7 +79,7 @@ describe("Product import panel", () => {
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent("The workbook could not be opened.");
     expect(screen.getByRole("region", { name: "Product import" })).toContainElement(alert);
-    expect(screen.queryByRole("button", { name: "Review and Confirm" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Review & confirm" })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Remove file" }));
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(screen.queryByText(file.name)).not.toBeInTheDocument();
@@ -104,7 +104,7 @@ describe("Product import panel", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("Only CSV");
     fireEvent.change(input, { target: { files: [empty] } });
     expect(screen.getByRole("alert")).toHaveTextContent("This file is empty.");
-    expect(screen.queryByRole("button", { name: "Review and Confirm" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Review & confirm" })).not.toBeInTheDocument();
     expect(fetch).not.toHaveBeenCalled();
   });
 
@@ -139,7 +139,7 @@ describe("Product import panel", () => {
     fireEvent.change(input, { target: { files: [new File(["new data"], "second.xlsx")] } });
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
     expect(await screen.findByRole("alert")).toHaveTextContent("5000 rows");
-    expect(screen.queryByRole("button", { name: "Review and Confirm" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Review & confirm" })).not.toBeInTheDocument();
     expect(fetch.mock.calls[2][1].body.get("file").name).toBe("second.xlsx");
   });
 
@@ -157,8 +157,130 @@ describe("Product import panel", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Import Products" }));
     fireEvent.click(screen.getByRole("tab", { name: "Google Sheets" }));
-    expect(screen.getByRole("button", { name: "Fetch" })).toBeVisible();
-    expect(screen.getByRole("button", { name: "Sync" })).toBeVisible();
-    expect(screen.getByRole("link", { name: /Open Google Sheet/i })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Fetch from sheet" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Copy data to sheet" })).toBeVisible();
+    expect(screen.getByRole("link", { name: /Open sheet/i })).toBeVisible();
+  });
+
+  it("displays all 20 columns, filters results, highlights changes, and closes preview without clearing sheet URL", async () => {
+    const preview: ImportPreview = {
+      operationId: "18181818-1818-4818-8818-181818181818",
+      rows: [
+        {
+          rowNumber: 2,
+          sku: "SLC-001",
+          variantSku: "SLC-001-V001",
+          name: "Pearl Necklace",
+          category: "Jewellery",
+          originalPrice: "299",
+          stockQuantity: "25",
+          imageFilename: "pearl.jpg",
+          values: {
+            sku: "SLC-001",
+            name: "Pearl Necklace",
+            category: "Jewellery",
+            brand: "Sridevi",
+            description: "Handcrafted pearl necklace",
+            variant_sku: "SLC-001-V001",
+            variant_name: "Gold",
+            selling_unit: "piece",
+            units_per_pack: "1",
+            purchase_cost: "150",
+            original_price: "299",
+            stock_quantity: "25",
+            low_stock_threshold: "5",
+            requires_expiry: "false",
+            expiry_date: "",
+            is_featured: "true",
+            is_clearance: "false",
+            is_best_deal: "false",
+            status: "published",
+            image_filename: "pearl.jpg",
+          },
+          previousValues: { stock_quantity: "10" },
+          changedColumns: ["stock_quantity"],
+          action: "update",
+          errors: [],
+        },
+        {
+          rowNumber: 3,
+          sku: "SLC-002",
+          variantSku: "SLC-002-V001",
+          name: "Hair Clip",
+          category: "Hair Accessories",
+          originalPrice: "",
+          stockQuantity: "0",
+          imageFilename: "",
+          values: {
+            sku: "SLC-002",
+            name: "Hair Clip",
+            category: "Hair Accessories",
+            stock_quantity: "0",
+            requires_expiry: "false",
+          },
+          action: "skipped",
+          errors: [],
+        },
+      ],
+      counts: { created: 0, updated: 1, invalid: 0, skipped: 1 },
+      stockMovementsRecorded: 0,
+      committed: false,
+    };
+    const unchangedPreview: ImportPreview = {
+      ...preview,
+      rows: [{ ...preview.rows[1], rowNumber: 2 }],
+      counts: { created: 0, updated: 0, invalid: 0, skipped: 1 },
+    };
+    const fetch = vi.fn()
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ success: true, data: preview }) })
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ success: true, data: unchangedPreview }) });
+    vi.stubGlobal("fetch", fetch);
+
+    render(
+      <ProductImport
+        onCommitted={vi.fn()}
+        onError={vi.fn()}
+        initialGoogleSheet={{
+          url: "https://docs.google.com/spreadsheets/d/1IAmNSP2kRq3dn_ae3PGLB-VfckRYTrpu51M7Wwm0n7U/edit#gid=0",
+          lastFetchedAt: null,
+        }}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Import Products" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Google Sheets" }));
+    fireEvent.click(screen.getByRole("button", { name: "Fetch from sheet" }));
+
+    expect(await screen.findByText("Pearl Necklace")).toBeVisible();
+    for (const header of [
+      "Row", "SKU", "Name", "Category", "Brand", "Description", "Variant SKU",
+      "Variant name", "Selling unit", "Units per pack", "Purchase cost",
+      "Original price", "Stock quantity", "Low stock threshold", "Requires expiry",
+      "Expiry date", "Featured", "Clearance", "Best deal", "Product status", "Image filename", "Import status",
+    ]) {
+      expect(screen.getByRole("columnheader", { name: header })).toBeInTheDocument();
+    }
+
+    // Changed value diff and zero/No preservation
+    const table = screen.getByRole("table");
+    expect(within(table).getByText("10")).toBeInTheDocument();
+    expect(within(table).getByText("25")).toBeInTheDocument();
+    expect(within(table).getByText("0")).toBeInTheDocument();
+    expect(within(table).getAllByText("No").length).toBeGreaterThan(0);
+
+    // Filter to Updated only
+    fireEvent.click(screen.getByRole("button", { name: /^Updated/ }));
+    expect(screen.queryByText("Hair Clip")).not.toBeInTheDocument();
+    expect(screen.getByText(/Showing 1 of 1 records/)).toBeInTheDocument();
+
+    // Close preview preserves Google Sheet controls
+    fireEvent.click(screen.getAllByRole("button", { name: "Close preview" })[0]);
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Fetch from sheet" })).toBeVisible();
+
+    // Fetch again -> no changes state
+    fireEvent.click(screen.getByRole("button", { name: "Fetch from sheet" }));
+    expect(await screen.findByText("Your catalogue is up to date. No changes to import.")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Review & confirm" })).toBeDisabled();
   });
 });

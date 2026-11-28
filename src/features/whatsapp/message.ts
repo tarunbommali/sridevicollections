@@ -1,6 +1,6 @@
 import { getDisplayDiscount } from "@/features/pricing/engine";
 
-export interface WhatsAppOrderLine {
+interface WhatsAppOrderLine {
   productName: string;
   variantName: string;
   sku: string;
@@ -11,7 +11,7 @@ export interface WhatsAppOrderLine {
   lineTotal: number;
 }
 
-export interface BuildWhatsAppMessageInput {
+interface BuildWhatsAppMessageInput {
   storeName: string;
   language: "en" | "te";
   fulfillment: "pickup" | "delivery";

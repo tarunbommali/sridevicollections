@@ -1,7 +1,7 @@
 import { brand } from "@/lib/brand";
 import Image, { getImageProps } from "next/image";
 import Link from "next/link";
-import { MapPin } from "lucide-react";
+import { MapPin, Navigation } from "lucide-react";
 import mainLogo from "../../../public/main-logo.png";
 import mobileLogo from "../../../public/main-logo-mobile.png";
 import { FooterStoreMap } from "./footer-store-map";
@@ -10,10 +10,9 @@ import { MobileShoppingNav } from "@/features/storefront/components/mobile-shopp
 import { WebsiteShareButton } from "@/features/storefront/components/website-share-button";
 import { LanguageSwitcher } from "@/components/shared/language-switcher";
 import { LocalizedText } from "@/components/shared/localized-text";
-import { SearchModal } from "@/components/shared/search-modal";
-import { MobileSearch } from "@/components/shared/mobile-search";
+import { NavbarSearch } from "@/components/shared/navbar-search";
 import { StoreInformationLinks } from "@/features/store-information/store-information-links";
-import { storefront } from "@/config/storefront";
+import { resolveStoreMapInfo, storefront } from "@/config/storefront";
 import { buildWhatsAppUrl } from "@/features/whatsapp/message";
 
 interface StorefrontShellProps {
@@ -24,7 +23,8 @@ interface StorefrontShellProps {
   showFooter?: boolean;
   showSearch?: boolean;
   browsingCategories?: boolean;
-  mobileShopSearch?: string;
+  searchQuery?: string;
+  topStrip?: React.ReactNode;
   children: React.ReactNode;
 }
 
@@ -38,26 +38,25 @@ export function StorefrontShell({
   showFooter = true,
   showSearch = true,
   browsingCategories = false,
-  mobileShopSearch,
+  searchQuery,
+  topStrip,
   children,
 }: StorefrontShellProps) {
-  const parts = location.split(",").map((part) => part.trim().toLowerCase());
-  const mapAddress = parts.join(", ") === storefront.location.shortAddress.toLowerCase()
-    ? storefront.location.fullAddress
-    : location;
-  const mapQuery = encodeURIComponent(mapAddress);
+  const {
+    mapAddress,
+    embedUrl: mapEmbedUrl,
+    directionsUrl: mapDirectionsUrl,
+  } = resolveStoreMapInfo(location);
   const contactHref = whatsappNumber && /\d/.test(whatsappNumber)
     ? buildWhatsAppUrl(whatsappNumber)
     : null;
-  const mapEmbedUrl = storefront.maps.embedUrl || `https://www.google.com/maps?q=${mapQuery}&output=embed`;
-  const mapDirectionsUrl = storefront.maps.directionsUrl || `https://www.google.com/maps/search/?api=1&query=${mapQuery}`;
 
   return (
     <div className={`storefront min-h-screen bg-background [--mobile-nav-height:calc(64px+env(safe-area-inset-bottom))] ${showFooter ? "" : "pb-[var(--mobile-nav-height)] md:pb-0"}`}>
       <header className="sticky top-0 z-20 border-b border-border bg-card backdrop-blur">
-        <div className="storefront-container grid h-16 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 max-[409px]:px-3 md:h-20 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] md:gap-4">
-          <Link href="/" aria-label={brand.name + ", " + location} className="col-start-1 row-start-1 inline-flex min-h-11 w-max max-w-full items-center gap-2 md:gap-3">
-            <picture className="shrink-0 max-[409px]:hidden">
+        <div className="storefront-container grid h-16 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 max-[410px]:px-3 max-[363px]:h-auto max-[363px]:gap-y-0 max-[363px]:py-1 md:h-20 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] md:gap-4">
+          <Link href="/" aria-label={brand.name + ", " + location} className="col-start-1 row-start-1 inline-flex min-h-11 w-max max-w-full items-center gap-2 max-[363px]:col-span-2 md:gap-3">
+            <picture className="shrink-0">
               <source media="(width < 48rem)" srcSet={mobileLogoProps.srcSet} sizes={mobileLogoProps.sizes} />
               <Image src={mainLogo} alt="" sizes="56px" className="h-11 w-9 object-contain md:size-14" />
             </picture>
@@ -66,15 +65,15 @@ export function StorefrontShell({
 
           <StorefrontDesktopNav />
 
-          <div className="col-start-2 row-start-1 flex items-center gap-2 justify-self-end max-[409px]:gap-0 md:col-start-3">
-            {showSearch && mobileShopSearch === undefined && <MobileSearch />}
-            {showSearch && <SearchModal />}
+          <div className="col-start-2 row-start-1 flex items-center gap-2 justify-self-end max-[410px]:gap-0 max-[363px]:col-span-2 max-[363px]:col-start-1 max-[363px]:row-start-2 md:col-start-3">
+            {showSearch && <NavbarSearch key={searchQuery} initialQuery={searchQuery} />}
             <WebsiteShareButton />
             <LanguageSwitcher />
           </div>
         </div>
-        {showSearch && mobileShopSearch !== undefined && <MobileSearch key={mobileShopSearch} initialQuery={mobileShopSearch} />}
       </header>
+
+      {topStrip}
 
       <main className="storefront-container py-4 has-[nav[aria-label='Breadcrumb']]:pt-0 md:py-8 md:has-[nav[aria-label='Breadcrumb']]:pt-3">
         {children}
@@ -97,7 +96,7 @@ export function StorefrontShell({
                 </div>
                 <div className={contactHref ? "grid grid-cols-2 gap-2" : "grid"}>
                   <a href={mapDirectionsUrl} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-primary px-2 py-2 text-center font-medium text-primary-foreground transition-colors hover:bg-primary-hover">
-                    <Image src="/google-maps.svg" alt="" width={20} height={20} className="size-5 shrink-0" />
+                    <Navigation aria-hidden="true" className="size-4 shrink-0 fill-current" />
                     <LocalizedText section="footer" field="directions" />
                   </a>
                   {contactHref && (

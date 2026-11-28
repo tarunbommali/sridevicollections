@@ -39,16 +39,16 @@ it("shows a default placeholder and saves editable fields and a custom thumbnail
   const saved = { ...category, name: "Decor", image_url: customImage, display_order: 2, description: "Updated description" };
   const fetch = mockSave(saved);
   render(<CategoryManager initialCategories={[category]} />);
-  expect(screen.getByRole("img", { name: "Home Decor thumbnail" })).toHaveClass("object-cover", "object-center");
+  expect(screen.getByRole("img", { name: "Home Decor placeholder thumbnail" })).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "Edit Home Decor" }));
 
-  expect(screen.getByRole("img", { name: "Category thumbnail preview" })).toHaveAttribute("src", "/collection5_thumbnail.png");
-  expect(screen.getByRole("img", { name: "Category thumbnail preview" })).toHaveClass("object-cover", "object-center");
+  expect(screen.getByRole("img", { name: "Default category thumbnail" })).toBeVisible();
   fireEvent.change(screen.getByLabelText("Name"), { target: { value: saved.name } });
   fireEvent.change(screen.getByLabelText("Display Order"), { target: { value: saved.display_order } });
   fireEvent.change(screen.getByLabelText("Description (optional)"), { target: { value: saved.description } });
   fireEvent.change(screen.getByLabelText("Category thumbnail URL (optional)"), { target: { value: customImage } });
   expect(screen.getByRole("img", { name: "Category thumbnail preview" })).toHaveAttribute("src", customImage);
+  expect(screen.getByRole("img", { name: "Category thumbnail preview" })).toHaveClass("object-cover", "object-center");
   fireEvent.click(screen.getByRole("button", { name: "Save Changes" }));
 
   await screen.findByRole("button", { name: "Edit Decor" });
@@ -66,7 +66,7 @@ it("previews the current thumbnail and clears it when the admin restores the def
   expect(screen.getByRole("img", { name: "Category thumbnail preview" })).toHaveAttribute("src", customImage);
 
   fireEvent.click(screen.getByRole("button", { name: "Use default thumbnail" }));
-  expect(screen.getByRole("img", { name: "Category thumbnail preview" })).toHaveAttribute("src", "/collection5_thumbnail.png");
+  expect(screen.getByRole("img", { name: "Default category thumbnail" })).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "Save Changes" }));
 
   await screen.findByRole("button", { name: "Create Category" });
@@ -80,12 +80,6 @@ it("uses create defaults only on create and validates the thumbnail delivery ori
   expect(updateCategorySchema.parse({ imageUrl: null })).toEqual({ imageUrl: null });
   expect(updateCategorySchema.safeParse({ imageUrl: "https://example.com/category.png" }).success).toBe(false);
   expect(updateCategorySchema.safeParse({ imageUrl: customImage }).success).toBe(true);
-});
-
-it("shows a generic placeholder for a category with no bundled image", () => {
-  render(<CategoryManager initialCategories={[{ ...category, slug: "seasonal-gifts", name: "Seasonal Gifts" }]} />);
-  fireEvent.click(screen.getByRole("button", { name: "Edit Seasonal Gifts" }));
-  expect(screen.getByRole("img", { name: "Default category thumbnail" })).toBeVisible();
 });
 
 it("previews a selected image, uploads it only on save and releases the preview", async () => {
@@ -127,6 +121,6 @@ it("shows a small thumbnail or placeholder image beside each category name in th
   );
 
   expect(screen.getByRole("img", { name: "Custom Cat thumbnail" })).toHaveAttribute("src", customImage);
-  expect(screen.getByRole("img", { name: "Home Decor thumbnail" })).toHaveAttribute("src", "/collection5_thumbnail.png");
+  expect(screen.getByRole("img", { name: "Home Decor placeholder thumbnail" })).toBeVisible();
   expect(screen.getByRole("img", { name: "Seasonal Gifts placeholder thumbnail" })).toBeVisible();
 });

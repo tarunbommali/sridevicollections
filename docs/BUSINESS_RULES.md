@@ -34,6 +34,8 @@ Match products and variants by their respective SKUs and categories by existing 
 
 `selling_price` sets the explicit selling price. When omitted, `original_price` can supply a new variant's starting selling price and update an existing selling price when it was unknown or matched the previous original price. A separately set selling price remains in place. Published products must keep verified prices, stock, and applicable expiry dates. Stock changes are audited, including when unknown stock is first verified as zero. `image_filename` stores a reference on the variant for later image handling.
 
+The saved Google Sheet feeds the same preview and validation as CSV upload. Fetching a sheet prepares a preview. Catalogue updates require explicit import confirmation.
+
 ## Worked example
 
 For illustration, a ₹500 item with a 20% automatic discount costs ₹400. A further 10% coupon deducts ₹40, leaving a ₹360 items subtotal. Eligible delivery at ₹20 brings the total to ₹380. A combo requiring two scrunchies, one pair of earrings and one box has capacity 5 with 20 scrunchies, 12 pairs of earrings and 5 boxes.
@@ -42,6 +44,10 @@ For illustration, a ₹500 item with a 20% automatic discount costs ₹400. A fu
 
 Displayed savings use the current effective price and the higher of the regular selling price and valid MRP. Recommendations are for browsing. They exclude the current product and favor the same category before considering featured or other in-stock products. A promotional announcement can show a coupon code only while that coupon is active and public.
 
+Shop’s price range uses the default variant’s effective selling price. Discount filtering and sorting use its displayed savings. The Best deals filter uses the catalogue’s best-deal flag. Sold-out products remain last under every sort.
+
 Website sharing includes the selected coupon and campaign copy only while the coupon is active, public, and within its validity window. The share message states any minimum, discount cap, and selected-product restriction. After manual WhatsApp confirmation, the alternate message says the shopper sent an order request and contains no order or customer details.
+
+A category can use a configured thumbnail. Clearing it restores automatic storefront imagery, using a catalogue photo if available and a neutral placeholder otherwise.
 
 Store-policy drafts remain subject to owner review. See [Product requirements](PRD.md) and [Release verification](TEST_CASES.md).

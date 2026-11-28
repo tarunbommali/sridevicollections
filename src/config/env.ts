@@ -6,7 +6,7 @@ const optionalNonEmptyString = z
   .optional()
   .transform((value) => (value === "" ? undefined : value));
 
-export const publicEnvSchema = z.object({
+const publicEnvSchema = z.object({
   NEXT_PUBLIC_APP_URL: z
     .string()
     .url()
@@ -17,7 +17,7 @@ export const publicEnvSchema = z.object({
   NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: optionalNonEmptyString,
 });
 
-export const serverEnvSchema = publicEnvSchema.extend({
+const serverEnvSchema = publicEnvSchema.extend({
   SUPABASE_SERVICE_ROLE_KEY: optionalNonEmptyString,
   CLOUDINARY_CLOUD_NAME: optionalNonEmptyString,
   CLOUDINARY_API_KEY: optionalNonEmptyString,
@@ -25,8 +25,8 @@ export const serverEnvSchema = publicEnvSchema.extend({
   CRON_SECRET: optionalNonEmptyString,
 });
 
-export type PublicEnv = z.infer<typeof publicEnvSchema>;
-export type ServerEnv = z.infer<typeof serverEnvSchema>;
+type PublicEnv = z.infer<typeof publicEnvSchema>;
+type ServerEnv = z.infer<typeof serverEnvSchema>;
 
 /**
  * Validates public environment variables safe for client and server bundles.

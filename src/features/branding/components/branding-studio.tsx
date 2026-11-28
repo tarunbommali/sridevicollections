@@ -6,7 +6,9 @@ import {
   Copy,
   Download,
   Eye,
+  Globe,
   ImagePlus,
+  MessageCircle,
   X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -33,7 +35,9 @@ import {
   type BrandingProductOption,
 } from "@/features/branding/components/product-image-studio";
 import { CategoryThumbnailStudio } from "@/features/branding/components/category-thumbnail-studio";
+import { QrAssetCard } from "@/features/branding/components/qr-asset-card";
 import { generateQrMatrix, qrMatrixToSvg } from "@/features/branding/qr";
+import { buildWhatsAppUrl } from "@/features/whatsapp/message";
 
 type BrandingTab =
   | "campaigns"
@@ -70,35 +74,6 @@ const DEFAULT_STORE_INFO: BrandingStoreInfo = {
   contactNumber: null,
   openingHours: null,
 };
-
-function qrMatrixToPngBlob(matrix: boolean[][], sizePx = 512): Promise<Blob> {
-  const quietZone = 4;
-  const cells = matrix.length + quietZone * 2;
-  const scale = Math.max(4, Math.floor(sizePx / cells));
-  const canvasSize = cells * scale;
-  const canvas = document.createElement("canvas");
-  canvas.width = canvasSize;
-  canvas.height = canvasSize;
-  const ctx = canvas.getContext("2d");
-  if (!ctx) return Promise.reject(new Error("Canvas unavailable"));
-
-  ctx.fillStyle = "#FFFFFF";
-  ctx.fillRect(0, 0, canvasSize, canvasSize);
-  ctx.fillStyle = "#211A1D";
-  for (let r = 0; r < matrix.length; r++) {
-    for (let c = 0; c < matrix.length; c++) {
-      if (matrix[r][c]) {
-        ctx.fillRect((c + quietZone) * scale, (r + quietZone) * scale, scale, scale);
-      }
-    }
-  }
-  return new Promise((resolve, reject) => {
-    canvas.toBlob((blob) => {
-      if (blob) resolve(blob);
-      else reject(new Error("Failed to encode QR PNG"));
-    }, "image/png");
-  });
-}
 
 export function BrandingStudio({
   storeInfo = DEFAULT_STORE_INFO,
@@ -156,6 +131,13 @@ export function BrandingStudio({
     () => `data:image/svg+xml;utf8,${encodeURIComponent(qrMatrixToSvg(qrMatrix))}`,
     [qrMatrix],
   );
+  const whatsappQrUrl = useMemo(
+    () =>
+      storeInfo.whatsappNumber && /\d/.test(storeInfo.whatsappNumber)
+        ? buildWhatsAppUrl(storeInfo.whatsappNumber)
+        : null,
+    [storeInfo.whatsappNumber],
+  );
 
   const currentPrompt = buildCampaignPrompt(form, storeInfo);
 
@@ -172,11 +154,17 @@ export function BrandingStudio({
     }
   }
 
-  async function copyPngBlob(key: string, getBlob: () => Promise<Blob>) {
+  async function copyPngBlob(
+    key: string,
+    getBlob: () => Promise<Blob>,
+    onFallbackDownload?: () => void,
+  ) {
     setCopyError(null);
     try {
       if (typeof ClipboardItem === "undefined" || !navigator.clipboard?.write) {
-        throw new Error("Unsupported");
+        onFallbackDownload?.();
+        setCopyError("Direct image copy is not supported here. Downloaded PNG instead.");
+        return;
       }
       const pngBlob = await getBlob();
       await navigator.clipboard.write([new ClipboardItem({ "image/png": pngBlob })]);
@@ -185,6 +173,7 @@ export function BrandingStudio({
         setCopiedKey((current) => (current === key ? null : current));
       }, 2000);
     } catch {
+      onFallbackDownload?.();
       setCopyError("Direct image copy is not supported here. Use Download PNG instead.");
     }
   }
@@ -198,16 +187,6 @@ export function BrandingStudio({
         ? blob
         : new Blob([await blob.arrayBuffer()], { type: "image/png" });
     });
-  }
-
-  async function downloadQrPng() {
-    const blob = await qrMatrixToPngBlob(qrMatrix);
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = "sridevi-collections-visit-qr.png";
-    link.click();
-    URL.revokeObjectURL(url);
   }
 
   function handleSelectedFile(file: File | null | undefined) {
@@ -799,7 +778,7 @@ export function BrandingStudio({
       {/* Tab 4: Brand Assets */}
       {activeTab === "assets" ? (
         <div className="space-y-4">
-          <div className="grid gap-4 md:grid-cols-3">
+          <div className="grid gap-4 md:grid-cols-2">
             {BRAND_ASSETS.map((asset) => {
               const key = `asset-${asset.key}`;
               return (
@@ -846,50 +825,33 @@ export function BrandingStudio({
                 </div>
               );
             })}
+          </div>
 
-            {/* Website QR Code card */}
-            <div className="flex flex-col justify-between gap-3 rounded-xl border border-border bg-card p-4">
-              <div className="space-y-2.5">
-                <div className="flex h-24 items-center justify-center rounded-lg border border-border/60 bg-white p-2">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={qrSvgDataUrl}
-                    alt={`QR code for ${storeInfo.websiteUrl}`}
-                    className="h-20 w-20 object-contain"
-                  />
-                </div>
-                <div>
-                  <p className="text-sm font-medium text-foreground">
-                    Website QR Code
-                  </p>
-                  <p className="truncate text-xs text-muted-foreground">
-                    {storeInfo.websiteUrl}
-                  </p>
-                </div>
-              </div>
-              <div className="flex gap-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className="min-h-10 flex-1"
-                  onClick={() =>
-                    copyPngBlob("visit-qr", () => qrMatrixToPngBlob(qrMatrix))
-                  }
-                >
-                  {copiedKey === "visit-qr" ? "Copied" : "Copy QR"}
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className="min-h-10"
-                  onClick={downloadQrPng}
-                >
-                  <Download className="mr-1 h-3.5 w-3.5" /> PNG
-                </Button>
-              </div>
-            </div>
+          <div className="grid gap-4 md:grid-cols-2">
+            <QrAssetCard
+              title="Website QR Code"
+              label="Scan to shop"
+              icon={<Globe aria-hidden="true" className="h-4 w-4" />}
+              destinationUrl={storeInfo.websiteUrl}
+              foregroundColor="#98134A"
+              filename="sridevi-collections-website-qr.png"
+              copied={copiedKey === "visit-qr"}
+              onCopy={(getBlob, onFallback) =>
+                copyPngBlob("visit-qr", getBlob, onFallback)
+              }
+            />
+            <QrAssetCard
+              title="WhatsApp QR Code"
+              label="Scan to chat"
+              icon={<MessageCircle aria-hidden="true" className="h-4 w-4" />}
+              destinationUrl={whatsappQrUrl}
+              foregroundColor="#128C7E"
+              filename="sridevi-collections-whatsapp-qr.png"
+              copied={copiedKey === "whatsapp-qr"}
+              onCopy={(getBlob, onFallback) =>
+                copyPngBlob("whatsapp-qr", getBlob, onFallback)
+              }
+            />
           </div>
 
           {/* Store contact details (compact rows) */}

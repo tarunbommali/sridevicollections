@@ -5,7 +5,7 @@ const ALLOWED_REDIRECT_HOSTS = /(^|\.)googleusercontent\.com$|^docs\.google\.com
 const FETCH_TIMEOUT_MS = 12_000;
 const MAX_REDIRECTS = 3;
 
-export interface ParsedGoogleSheet {
+interface ParsedGoogleSheet {
   spreadsheetId: string;
   gid: string;
   canonicalUrl: string;

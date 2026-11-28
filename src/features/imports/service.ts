@@ -5,7 +5,7 @@ import { slugify } from "@/lib/validation/slug";
 import { productStatusSchema, sellingUnitSchema } from "@/features/products/schemas";
 import { z } from "zod";
 import type { Json } from "@/types/database.types";
-import type { ImportPreview, ImportPreviewRow } from "./columns";
+import { importColumns, type ImportColumn, type ImportPreview, type ImportPreviewRow } from "./columns";
 import { IMPORT_BATCH_SIZE, type SpreadsheetRow } from "./spreadsheet";
 
 const sku = z.string().regex(/^[A-Z0-9-]{2,40}$/, "Use 2–40 letters, digits or hyphens.");
@@ -91,6 +91,11 @@ export function validateImportRecords(records: SpreadsheetRow[]) {
       }
     }
 
+    const rowValues: Partial<Record<ImportColumn, string>> = {};
+    for (const column of importColumns) {
+      rowValues[column] = cells[column] ?? "";
+    }
+
     const row: ImportPreviewRow = {
       rowNumber,
       sku: cells.sku ?? "",
@@ -100,6 +105,7 @@ export function validateImportRecords(records: SpreadsheetRow[]) {
       originalPrice: cells.original_price ?? "",
       stockQuantity: cells.stock_quantity ?? "",
       imageFilename: cells.image_filename ?? "",
+      values: rowValues,
       action: rowErrors.length ? "error" : "skipped",
       errors: rowErrors,
     };
@@ -163,6 +169,107 @@ async function callImportRpc(
   return outcome.data;
 }
 
+const BOOLEAN_COLUMNS = new Set<ImportColumn>([
+  "requires_expiry",
+  "is_featured",
+  "is_clearance",
+  "is_best_deal",
+]);
+
+function normalizeDiffValue(column: ImportColumn, raw: string | null | undefined): string {
+  const value = (raw ?? "").trim();
+  if (!value) return "";
+  if (value === "__CLEAR__") return "";
+  if (BOOLEAN_COLUMNS.has(column)) {
+    const lower = value.toLowerCase();
+    if (lower === "true" || lower === "yes" || lower === "1") return "true";
+    if (lower === "false" || lower === "no" || lower === "0") return "false";
+  }
+  if (column === "category") return value.toLowerCase();
+  if (column === "selling_unit" || column === "status") return value.toLowerCase();
+  return value;
+}
+
+async function attachUpdateDiffs(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  rows: ImportPreviewRow[],
+) {
+  const updateVariantSkus = Array.from(
+    new Set(rows.filter((row) => row.action === "update" && row.variantSku).map((row) => row.variantSku)),
+  );
+  if (!updateVariantSkus.length || typeof supabase.from !== "function") return;
+
+  try {
+    const { data, error } = await supabase
+      .from("product_variants")
+      .select(
+        "sku, name, selling_unit, units_per_pack, purchase_cost, original_price, stock_quantity, low_stock_threshold, expiry_date, products(sku, name, brand, description, requires_expiry, is_featured, is_clearance, is_best_deal, status, categories(name))",
+      )
+      .in("sku", updateVariantSkus);
+
+    if (error || !data?.length) return;
+
+    type ExistingVariant = (typeof data)[number];
+    const byVariantSku = new Map<string, ExistingVariant>(
+      data.map((item) => [item.sku.toUpperCase(), item]),
+    );
+
+    for (const row of rows) {
+      if (row.action !== "update" || !row.values) continue;
+      const existing = byVariantSku.get(row.variantSku.toUpperCase());
+      if (!existing) continue;
+      const product = Array.isArray(existing.products) ? existing.products[0] : existing.products;
+      const category = product
+        ? Array.isArray(product.categories)
+          ? product.categories[0]
+          : product.categories
+        : null;
+
+      const currentMap: Partial<Record<ImportColumn, string>> = {
+        sku: product?.sku ?? "",
+        name: product?.name ?? "",
+        category: category?.name ?? "",
+        brand: product?.brand ?? "",
+        description: product?.description ?? "",
+        variant_sku: existing.sku,
+        variant_name: existing.name ?? "",
+        selling_unit: existing.selling_unit ?? "",
+        units_per_pack: existing.units_per_pack != null ? String(existing.units_per_pack) : "",
+        purchase_cost: existing.purchase_cost != null ? String(existing.purchase_cost) : "",
+        original_price: existing.original_price != null ? String(existing.original_price) : "",
+        stock_quantity: existing.stock_quantity != null ? String(existing.stock_quantity) : "",
+        low_stock_threshold: existing.low_stock_threshold != null ? String(existing.low_stock_threshold) : "",
+        requires_expiry: product?.requires_expiry != null ? String(product.requires_expiry) : "",
+        expiry_date: existing.expiry_date ?? "",
+        is_featured: product?.is_featured != null ? String(product.is_featured) : "",
+        is_clearance: product?.is_clearance != null ? String(product.is_clearance) : "",
+        is_best_deal: product?.is_best_deal != null ? String(product.is_best_deal) : "",
+        status: product?.status ?? "",
+      };
+
+      const changedColumns: ImportColumn[] = [];
+      const previousValues: Partial<Record<ImportColumn, string>> = {};
+      for (const col of importColumns) {
+        if (col === "sku" || col === "variant_sku" || col === "image_filename") continue;
+        const incomingRaw = row.values[col] ?? "";
+        if (!incomingRaw.trim()) continue;
+        const prevRaw = currentMap[col] ?? "";
+        if (normalizeDiffValue(col, incomingRaw) !== normalizeDiffValue(col, prevRaw)) {
+          changedColumns.push(col);
+          previousValues[col] = prevRaw;
+        }
+      }
+
+      if (changedColumns.length) {
+        row.changedColumns = changedColumns;
+        row.previousValues = previousValues;
+      }
+    }
+  } catch {
+    // Diff highlighting is a non-blocking preview enhancement.
+  }
+}
+
 export async function runProductImport(
   records: SpreadsheetRow[],
   operationId: string,
@@ -213,7 +320,10 @@ export async function runProductImport(
   }
 
   const byRow = new Map(mergedRows.map((row) => [row.rowNumber, row]));
-  const rows = entries.map(({ row }) => ({ ...row, ...byRow.get(row.rowNumber) }));
+  const rows: ImportPreviewRow[] = entries.map(({ row }) => ({ ...row, ...byRow.get(row.rowNumber) }));
+  if (!commit) {
+    await attachUpdateDiffs(supabase, rows);
+  }
   const products = new Map<string, ImportPreviewRow["action"]>();
   const priority = { skipped: 0, update: 1, create_draft: 2, error: 3 };
   for (const row of rows) {

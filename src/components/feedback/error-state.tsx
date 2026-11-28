@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { CircleAlert, PackageSearch } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
-export function ErrorState({ title, description, action, missing }: {
+function ErrorState({ title, description, action, missing }: {
   title: string;
   description: string;
   action: ReactNode;

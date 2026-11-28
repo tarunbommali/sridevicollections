@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { catalogueQuerySchema } from "@/features/storefront/schemas";
 import {
@@ -7,7 +7,7 @@ import {
   listPublicCatalogue,
   type PublicProductCardItem,
 } from "@/features/storefront/service";
-import { CartProvider } from "@/features/cart/cart-context";
+import { CART_STORAGE_KEY, CartProvider, useCart } from "@/features/cart/cart-context";
 import { ProductCard } from "@/features/storefront/components/product-card";
 import { ProductDetailView } from "@/features/storefront/components/product-detail-view";
 import { ProductRecommendations } from "@/features/storefront/components/product-recommendations";
@@ -25,6 +25,11 @@ vi.mock("next/server", async (importOriginal) => ({
   ...await importOriginal<typeof import("next/server")>(),
   connection: vi.fn(),
 }));
+
+function RemoveCartVariant({ variantId }: { variantId: string }) {
+  const { dispatch } = useCart();
+  return <button type="button" onClick={() => dispatch({ type: "REMOVE_ITEM", variantId })}>Remove test variant</button>;
+}
 
 it("keeps a category link usable when its thumbnail fails to load", () => {
   const category = { id: "jewellery-1", slug: "jewellery", name: "Jewellery" };
@@ -78,13 +83,17 @@ it("shows the same default variant price and expiry on the catalogue and detail 
   expect(detail?.variants).toEqual(items[0].variants);
 });
 
-it("returns lightweight suggestions with catalogue matching and sold-out products last", async () => {
+it("returns products and collections with thumbnails and keeps sold-out products last", async () => {
   const candidate = {
     brand: null, sku: "SKU", category_id: "gifts", type: "standard", requires_expiry: false,
     is_featured: false, product_variants: [{ id: "variant", stock_quantity: 2, expiry_date: null }],
   };
   const rows: Record<string, unknown[]> = {
-    categories: [{ id: "gifts", name: "Gifts" }],
+    categories: [{ id: "gifts", name: "Gift Items", slug: "gift-items", image_url: null }],
+    product_images: [
+      { product_id: "featured", secure_url: "/featured.webp" },
+      { product_id: "featured", secure_url: "/alternate.webp" },
+    ],
     products: [
       { ...candidate, id: "sold", slug: "a-sold", name: "A Sold", is_featured: true,
         product_variants: [{ id: "sold-variant", stock_quantity: 0, expiry_date: null }] },
@@ -93,26 +102,33 @@ it("returns lightweight suggestions with catalogue matching and sold-out product
       { ...candidate, id: "inactive", name: "Inactive", category_id: "inactive" },
     ],
   };
+  const whereIn = vi.fn();
   from.mockClear();
   from.mockImplementation((table: string) => {
     const query = {
       select: () => query, eq: () => query, order: () => query, not: () => query, overrideTypes: () => query,
+      in: (column: string, ids: string[]) => { whereIn(column, ids); return query; },
       then: (resolve: (result: { data: unknown[]; error: null }) => unknown) =>
         Promise.resolve({ data: rows[table] ?? [], error: null }).then(resolve),
     };
     return query;
   });
-  const invalid = await getSearchSuggestions(new Request("http://localhost/api/v1/search-suggestions?search=%20x"));
+  const invalid = await getSearchSuggestions(new Request("http://localhost/api/v1/search-suggestions?search=%20"));
   expect(invalid.status).toBe(400);
   expect(from).not.toHaveBeenCalled();
-  const response = await getSearchSuggestions(new Request("http://localhost/api/v1/search-suggestions?search=SKU+gifts"));
+  const response = await getSearchSuggestions(new Request("http://localhost/api/v1/search-suggestions?search=g"));
   expect(response.status).toBe(200);
-  expect((await response.json()).data.items).toEqual([
-    { id: "featured", slug: "c-featured", name: "C Featured" },
-    { id: "normal", slug: "b-normal", name: "B Normal" },
-    { id: "sold", slug: "a-sold", name: "A Sold" },
-  ]);
-  expect(from.mock.calls.map(([table]) => table)).toEqual(["products", "categories"]);
+  const category = { name: "Gift Items", slug: "gift-items" };
+  expect((await response.json()).data).toEqual({
+    items: [
+      { id: "featured", slug: "c-featured", name: "C Featured", category, thumbnailUrl: "/featured.webp" },
+      { id: "normal", slug: "b-normal", name: "B Normal", category, thumbnailUrl: null },
+      { id: "sold", slug: "a-sold", name: "A Sold", category, thumbnailUrl: null },
+    ],
+    collections: [{ id: "gifts", ...category, thumbnailUrl: "/featured.webp" }],
+  });
+  expect(whereIn).toHaveBeenCalledWith("product_id", ["featured", "normal", "sold"]);
+  expect(from.mock.calls.map(([table]) => table)).toEqual(["products", "categories", "product_images"]);
 });
 
 function makeCard(
@@ -177,7 +193,7 @@ describe("Phase 7 storefront catalogue", () => {
     expect(screen.getByRole("link", { name: "View more" })).toHaveAttribute("href", "/shop?category=gifts");
   });
 
-  it("puts a single variant discount and share button on the photo and only shows low-stock counts", () => {
+  it("places the share button by the title and the selected variant’s discount in the price row", () => {
     const card = makeCard({ name: "Flower bouquet", price: 99, stock: 10 });
     const discounted = { ...card.defaultVariant, originalPrice: 199 };
     const lowStock = { ...card.defaultVariant, id: "low", name: "Small", availableStock: 3 };
@@ -185,13 +201,20 @@ describe("Phase 7 storefront catalogue", () => {
     render(<CartProvider><ProductDetailView product={{
       ...card, defaultVariant: discounted, variants: [discounted, lowStock, soldOut],
       description: "Display indoors.", requiresExpiry: false, comparisons: [],
-      images: [{ id: "front", secureUrl: "/front.png", altText: "Flower bouquet", isPrimary: true }],
+      images: [
+        { id: "front", secureUrl: "/front.png", altText: "Front view", isPrimary: true },
+        { id: "side", secureUrl: "/side.png", altText: "Side view", isPrimary: false },
+      ],
     }} /></CartProvider>);
 
-    const badge = screen.getByText("50% off");
-    const gallery = badge.parentElement;
-    expect(gallery).toContainElement(screen.getByRole("img", { name: "Flower bouquet" }));
-    expect(gallery).toContainElement(screen.getByRole("button", { name: "Share product" }));
+    const discount = screen.getByText("50% off");
+    const gallery = screen.getByRole("region", { name: "Product images" });
+    const share = screen.getByRole("button", { name: "Share product" });
+    expect(gallery).toContainElement(screen.getByRole("img", { name: "Front view" }));
+    expect(gallery).not.toContainElement(share);
+    expect(gallery).not.toContainElement(discount);
+    expect(share.closest("header")).toContainElement(screen.getByRole("heading", { name: card.name, level: 1 }));
+    expect(discount.parentElement).toContainElement(screen.getByText("₹99"));
     expect(screen.getAllByText("50% off")).toHaveLength(1);
     expect(screen.getByText("₹199").tagName).toBe("S");
     expect(screen.queryByText(/in stock|only \d+ left/i)).not.toBeInTheDocument();
@@ -205,7 +228,71 @@ describe("Phase 7 storefront catalogue", () => {
     expect(screen.getByRole("button", { name: "Sold out" })).toBeDisabled();
   });
 
-  it("shows the gallery before product information and counts photos only in a swipeable gallery", () => {
+  it("edits the selected variant in the cart, caps rapid increases, and restores Add to Cart at zero", () => {
+    const card = makeCard({ name: "Flower bouquet", stock: 5 });
+    const other = { ...card.defaultVariant, id: "another-size", name: "Large", isDefault: false };
+    const product = { ...card, variants: [card.defaultVariant, other], description: null, requiresExpiry: false, comparisons: [], images: [] };
+    render(<CartProvider><ProductDetailView product={product} /></CartProvider>);
+
+    const increase = screen.getByRole("button", { name: "Increase quantity" });
+    const decrease = screen.getByRole("button", { name: "Decrease quantity" });
+    const quantity = screen.getByRole("spinbutton", { name: "Quantity" });
+    expect(decrease).toBeDisabled();
+    fireEvent.click(increase);
+    expect(quantity).toHaveValue(2);
+    expect(JSON.parse(localStorage.getItem(CART_STORAGE_KEY)!).items).toEqual([]);
+    const add = screen.getByRole("button", { name: "Add to Cart" });
+    add.focus();
+    fireEvent.click(add);
+    const goToCart = screen.getByRole("link", { name: "Go to Cart" });
+    expect(goToCart).toHaveAttribute("href", "/cart");
+    expect(goToCart).toHaveFocus();
+    expect(screen.queryByRole("button", { name: "Add to Cart" })).not.toBeInTheDocument();
+    expect(quantity).toHaveValue(2);
+    expect(quantity).not.toHaveAttribute("readonly");
+    expect(decrease).toBeEnabled();
+    act(() => { for (let click = 0; click < 4; click++) increase.click(); });
+    expect(quantity).toHaveValue(5);
+    expect(increase).toBeDisabled();
+    expect(JSON.parse(localStorage.getItem(CART_STORAGE_KEY)!).items).toMatchObject([{ variantId: card.defaultVariant.id, quantity: 5 }]);
+    fireEvent.click(decrease);
+    expect(quantity).toHaveValue(4);
+    expect(increase).toBeEnabled();
+
+    fireEvent.click(screen.getByRole("button", { name: other.name }));
+    expect(quantity).toHaveValue(1);
+    expect(screen.getByRole("button", { name: "Add to Cart" })).toBeEnabled();
+    expect(screen.queryByRole("link", { name: "Go to Cart" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: card.defaultVariant.name }));
+    expect(screen.getByRole("link", { name: "Go to Cart" })).toBeInTheDocument();
+    expect(quantity).toHaveValue(4);
+    fireEvent.change(quantity, { target: { value: "1" } });
+    expect(decrease).toBeEnabled();
+    fireEvent.click(decrease);
+    expect(screen.getByRole("button", { name: "Add to Cart" })).toBeEnabled();
+    expect(quantity).toHaveValue(1);
+    expect(JSON.parse(localStorage.getItem(CART_STORAGE_KEY)!).items).toEqual([]);
+  });
+
+  it("allows reducing a saved quantity when the variant has become unavailable", () => {
+    const card = makeCard({ id: "unavailable-in-cart", stock: 0 });
+    localStorage.setItem(CART_STORAGE_KEY, JSON.stringify({ items: [{ variantId: card.defaultVariant.id, quantity: 2 }], couponCode: null }));
+    render(<CartProvider><ProductDetailView product={{
+      ...card, description: null, requiresExpiry: false, comparisons: [], images: [],
+    }} /></CartProvider>);
+    const quantity = screen.getByRole("spinbutton", { name: "Quantity" });
+    const decrease = screen.getByRole("button", { name: "Decrease quantity" });
+    expect(quantity).toHaveValue(2);
+    expect(screen.getByRole("button", { name: "Increase quantity" })).toBeDisabled();
+    expect(decrease).toBeEnabled();
+    fireEvent.click(decrease);
+    expect(quantity).toHaveValue(1);
+    fireEvent.click(decrease);
+    expect(screen.getByRole("button", { name: "Sold out" })).toBeDisabled();
+    expect(screen.queryByRole("link", { name: "Go to Cart" })).not.toBeInTheDocument();
+  });
+
+  it("shows the gallery first and tracks the active photo in a swipeable gallery", () => {
     const card = makeCard({ name: "Flower bouquet" });
     const product = { ...card, description: "Display indoors.\nKeep dry.", requiresExpiry: false, comparisons: [],
       images: [{ id: "front", secureUrl: "/front.png", altText: "Front view", isPrimary: true }],
@@ -222,13 +309,16 @@ describe("Phase 7 storefront catalogue", () => {
         { id: "side", secureUrl: "/side.png", altText: "Side view", isPrimary: false }],
     }} /></CartProvider>);
     const gallery = screen.getByRole("region", { name: "Product images" });
-    expect(gallery).toHaveClass("max-lg:snap-x", "max-lg:overflow-x-auto", "lg:space-y-2");
+    expect(gallery).toHaveClass("max-lg:snap-x", "max-lg:overflow-x-auto", "lg:divide-y");
     expect(gallery).toHaveAttribute("tabindex", "0");
     expect(screen.getByRole("status")).toHaveTextContent("Photo 1 of 2");
+    const dots = screen.getByRole("status").parentElement!.querySelectorAll("[data-current]");
+    expect(dots[0]).toHaveAttribute("data-current", "true");
     Object.defineProperty(gallery, "clientWidth", { value: 288 });
     gallery.scrollLeft = 288;
     fireEvent.scroll(gallery);
     expect(screen.getByRole("status")).toHaveTextContent("Photo 2 of 2");
+    expect(dots[1]).toHaveAttribute("data-current", "true");
     const pickup = screen.getByText("Pickup & WhatsApp Ordering");
     expect(pickup.closest("details")).not.toHaveAttribute("open");
     expect(gallery.compareDocumentPosition(screen.getByRole("heading", { name: card.name })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -311,6 +401,16 @@ describe("Phase 7 storefront catalogue", () => {
     expect(parsed.sort).toBe("featured");
   });
 
+  it("filters and ranks the displayed discounts while keeping sold-out deals last", () => {
+    const priced = (id: string, effectivePrice: number, stock: number) => {
+      const item = makeCard({ id, price: 200, stock });
+      return { ...item, defaultVariant: { ...item.defaultVariant, effectivePrice } };
+    };
+    const items = [priced("regular", 200, 3), priced("less", 180, 3), priced("more", 140, 3), priced("sold", 90, 0)];
+    const query = catalogueQuerySchema.parse({ sort: "discount", onSale: "true", maxPrice: "180" });
+    expect(filterAndSortCatalogueItems(items, query).items.map(({ id }) => id)).toEqual(["more", "less", "sold"]);
+  });
+
   it("uses a two-line title and a labelled cart button and only shows low stock when low", () => {
     const { rerender } = render(
       <CartProvider>
@@ -375,5 +475,30 @@ describe("Phase 7 storefront catalogue", () => {
     expect(screen.getByText("No image").parentElement).toHaveClass("aspect-square");
     expect(screen.getByText("Sold out")).toBeVisible();
     expect(screen.getByRole("button", { name: "Sold out" })).toBeDisabled();
+  });
+
+  it("checks the card cart icon for the selected variant and still adds one unit up to the stock limit", () => {
+    const product = makeCard({ name: "Velvet Hair Clip", stock: 2 });
+    const other = { ...product.defaultVariant, id: "other-color", name: "Black", isDefault: false };
+    render(<CartProvider>
+      <ProductCard product={{ ...product, variants: [product.defaultVariant, other] }} />
+      <RemoveCartVariant variantId={product.defaultVariant.id} />
+    </CartProvider>);
+
+    fireEvent.click(screen.getByRole("button", { name: "Add Velvet Hair Clip to cart" }));
+    const checked = screen.getByRole("button", { name: "In cart. Add one more of Velvet Hair Clip" });
+    expect(checked.querySelector(".lucide-check")).toBeInTheDocument();
+    expect(checked).toHaveClass("bg-success/10");
+    fireEvent.click(checked);
+    expect(screen.getByRole("button", { name: "In cart" })).toBeDisabled();
+    expect(JSON.parse(localStorage.getItem(CART_STORAGE_KEY)!).items).toMatchObject([{ variantId: product.defaultVariant.id, quantity: 2 }]);
+
+    const picker = screen.getByRole("combobox", { name: "Variant for Velvet Hair Clip" });
+    fireEvent.change(picker, { target: { value: other.id } });
+    expect(screen.getByRole("button", { name: "Add Velvet Hair Clip to cart" }).querySelector(".lucide-check")).toBeNull();
+    fireEvent.change(picker, { target: { value: product.defaultVariant.id } });
+    expect(screen.getByRole("button", { name: "In cart" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Remove test variant" }));
+    expect(screen.getByRole("button", { name: "Add Velvet Hair Clip to cart" })).toBeEnabled();
   });
 });

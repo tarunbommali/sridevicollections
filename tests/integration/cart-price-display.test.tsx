@@ -1,15 +1,18 @@
-import { act, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { CartProvider, CART_STORAGE_KEY } from "@/features/cart/cart-context";
 import { CartView } from "@/features/cart/components/cart-view";
 import { validateCartOnServer } from "@/features/checkout/service";
 import { cartValidationBody, useCartValidation } from "@/features/cart/use-cart-validation";
+import { previewCartPrices } from "@/features/cart/price-preview";
 
-const { from } = vi.hoisted(() => ({ from: vi.fn() }));
+const { from, router } = vi.hoisted(() => ({ from: vi.fn(), router: { push: vi.fn() } }));
 vi.mock("@/lib/server", () => ({ createPublicClient: () => ({ from }) }));
+vi.mock("next/navigation", () => ({ useRouter: () => router }));
 
 afterEach(() => {
   localStorage.removeItem(CART_STORAGE_KEY);
+  router.push.mockClear();
   vi.unstubAllGlobals();
 });
 
@@ -90,6 +93,22 @@ it("shows a variant thumbnail and server-calculated prices, offer, and savings w
   });
   expect(data.totalSavings).toBe(130);
   expect(data.grandTotal).toBe(170);
+  expect(data.couponPreview).toMatchObject({ code: "SAVE10", type: "fixed_amount", value: 10 });
+  expect(data.couponPreview).not.toHaveProperty("id");
+
+  const targetedQuote = {
+    ...data,
+    lineDetails: [...data.lineDetails, { ...data.lineDetails[0], variantId: "other", productId: "other-product" }],
+    couponPreview: { ...data.couponPreview!, type: "percentage" as const, value: 50, maximumDiscount: 50,
+      minimumCartValue: 180, appliesToAll: false, productIds: ["product"] },
+  };
+  const mixedItems = [{ variantId: "variant", quantity: 2 }, { variantId: "other", quantity: 1 }];
+  expect(previewCartPrices(targetedQuote, mixedItems, "SAVE10").pricing).toMatchObject({ finalSubtotal: 220, couponDiscountTotal: 50 });
+  expect(previewCartPrices(targetedQuote, [{ variantId: "variant", quantity: 1 }], "SAVE10").pricing)
+    .toMatchObject({ finalSubtotal: 90, couponDiscountTotal: 0 });
+  expect(previewCartPrices(targetedQuote, mixedItems, null).pricing).toMatchObject({ finalSubtotal: 270, couponDiscountTotal: 0 });
+  expect(previewCartPrices(targetedQuote, [{ variantId: "other", quantity: 3 }], "SAVE10").pricing)
+    .toMatchObject({ finalSubtotal: 270, couponDiscountTotal: 0 });
 
   const updated = await validateCartOnServer({
     items: [{ variantId: "variant", quantity: 5 }],
@@ -119,6 +138,10 @@ it("shows a variant thumbnail and server-calculated prices, offer, and savings w
   expect(screen.getByText("Item total").parentElement).toHaveTextContent("₹180");
   expect(screen.getByText("Total savings").parentElement).toHaveTextContent("₹130");
   expect(screen.getByText("Subtotal", { exact: true }).parentElement).toHaveTextContent("₹170");
+  const purchasePanel = screen.getByRole("group", { name: "Cart purchase summary" });
+  expect(within(purchasePanel).getByText("₹170")).toBeVisible();
+  expect(within(purchasePanel).getByText("₹300").tagName).toBe("S");
+  expect(purchasePanel).toHaveTextContent("You'll save ₹130 on this order");
   expect(container.querySelector("img")).toHaveAttribute("src", image);
 
   const increase = screen.getByRole("button", { name: "Increase quantity of Flower Bouquet" });
@@ -128,25 +151,66 @@ it("shows a variant thumbnail and server-calculated prices, offer, and savings w
   fireEvent.click(increase);
   expect(increase.previousElementSibling).toHaveTextContent("5");
   expect(screen.getByRole("link", { name: "Flower Bouquet" })).toBe(productLink);
-  expect(screen.getByText("Subtotal", { exact: true }).parentElement).toHaveTextContent("₹170");
-  expect(screen.getByRole("status")).toHaveTextContent("Updating totals");
+  expect(screen.getByText("Item total").parentElement).toHaveTextContent("₹450");
+  expect(screen.getByText("Subtotal", { exact: true }).parentElement).toHaveTextContent("₹440");
+  expect(purchasePanel).toHaveTextContent("You'll save ₹310 on this order");
+  expect(within(purchasePanel).getByText("₹440")).toBeVisible();
+  expect(screen.queryByText(/Updating totals/)).not.toBeInTheDocument();
   expect(screen.queryByText("Loading cart")).not.toBeInTheDocument();
   await waitFor(() => expect(fetch).toHaveBeenCalledTimes(3));
   expect(JSON.parse(fetch.mock.calls[1][1].body).items[0].quantity).toBe(3);
   expect(JSON.parse(fetch.mock.calls[2][1].body).items[0].quantity).toBe(5);
 
   await act(async () => firstUpdate.resolve(Response.json({ success: true, data })));
-  expect(screen.getByRole("status")).toHaveTextContent("Updating totals");
+  expect(within(purchasePanel).getByText("₹440")).toBeVisible();
   await act(async () => secondUpdate.resolve(new Response(null, { status: 500 })));
-  expect(screen.getByRole("status")).toHaveTextContent("Last checked subtotal");
-  expect(screen.getByText("Subtotal", { exact: true }).parentElement).toHaveTextContent("₹170");
+  expect(screen.getByRole("alert")).toHaveTextContent("We couldn’t check your cart");
+  expect(within(purchasePanel).getByText("₹440")).toBeVisible();
+  expect(screen.getByRole("button", { name: "Proceed to Checkout" })).toBeDisabled();
 
   fireEvent.click(screen.getByRole("button", { name: "Try again" }));
-  await waitFor(() => expect(screen.getByText("Subtotal", { exact: true }).parentElement).toHaveTextContent("₹440"));
+  await waitFor(() => expect(screen.getByRole("button", { name: "Proceed to Checkout" })).toBeEnabled());
+  expect(purchasePanel).toHaveTextContent("You'll save ₹310 on this order");
+  expect(within(purchasePanel).getByText("₹440")).toBeVisible();
   expect(increase.previousElementSibling).toHaveTextContent("5");
   expect(increase).toBeDisabled();
   expect(productLink).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "Remove Flower Bouquet" }));
   expect(screen.getByText("Your cart is empty")).toBeVisible();
+  expect(screen.queryByRole("group", { name: "Cart purchase summary" })).not.toBeInTheDocument();
   expect(screen.getByRole("link", { name: "Browse catalogue" })).toHaveAttribute("href", "/shop");
+});
+
+it("waits for a fresh checkout validation and leaves changed prices for review", async () => {
+  const items = [{ variantId: "checkout-gate", quantity: 2, productId: "gate-product" }];
+  const initial = {
+    issues: [], unavailableLines: [], totalSavings: 0, grandTotal: 200, pricing: { finalSubtotal: 200 },
+    lineDetails: [{ variantId: "checkout-gate", productId: "gate-product", productName: "Gift bag", variantName: "Default",
+      sellingUnitPrice: 100, effectiveUnitPrice: 100, originalUnitPrice: null, availableStock: 4, quantity: 2, lineSubtotal: 200 }],
+  };
+  const updated = {
+    ...initial, pricing: { ...initial.pricing, finalSubtotal: 240 }, grandTotal: 240,
+    lineDetails: [{ ...initial.lineDetails[0], sellingUnitPrice: 120, effectiveUnitPrice: 120, lineSubtotal: 240 }],
+  };
+  const checkoutRequest = Promise.withResolvers<Response>();
+  const fetch = vi.fn().mockResolvedValueOnce(Response.json({ success: true, data: initial }))
+    .mockReturnValueOnce(checkoutRequest.promise)
+    .mockResolvedValueOnce(Response.json({ success: true, data: {
+      ...updated, issues: ["Pickup is not available."], delivery: { eligible: false, reason: "Pickup is not available." },
+    } }));
+  vi.stubGlobal("fetch", fetch);
+  localStorage.setItem(CART_STORAGE_KEY, JSON.stringify({ items, couponCode: null }));
+  render(<CartProvider><CartView /></CartProvider>);
+  const action = await screen.findByRole("button", { name: "Proceed to Checkout" });
+  fireEvent.click(action);
+  expect(action).toBeDisabled();
+  expect(action).toHaveAttribute("aria-busy", "true");
+  expect(router.push).not.toHaveBeenCalled();
+  await act(async () => checkoutRequest.resolve(Response.json({ success: true, data: updated })));
+  expect(screen.getByRole("status")).toHaveTextContent("A product price has changed");
+  expect(within(screen.getByRole("group", { name: "Cart purchase summary" })).getByText("₹240")).toBeVisible();
+  expect(router.push).not.toHaveBeenCalled();
+  fireEvent.click(action);
+  await waitFor(() => expect(router.push).toHaveBeenCalledWith("/checkout"));
+  expect(fetch).toHaveBeenCalledTimes(3);
 });

@@ -31,7 +31,7 @@ export interface BrandingProductOption {
   id: string;
   name: string;
   sku: string;
-  category_id: string;
+  category_id: string | null;
 }
 
 interface LocalPhotoItem {
@@ -143,7 +143,7 @@ export function ProductImageStudio({
 
     const prod = products.find((p) => p.id === id);
     if (prod) {
-      setCategoryId(prod.category_id);
+      setCategoryId(prod.category_id ?? "");
       setManualProductName(prod.name);
     }
 
