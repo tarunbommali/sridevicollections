@@ -16,16 +16,16 @@ export function WebsiteShareButton({ source = "website" }: { source?: WebsiteSha
   const promotion = offer ? buildWebsiteShare(locale, source, offer) : standard;
   const getData = () => offer && Date.parse(offer.ends_at) > Date.now() ? promotion : standard;
 
-  return <ShareControl label={copy.label} getData={getData}>{(share) =>
-    source === "website" ? (
-      <button type="button" aria-label={copy.label} onClick={share}
+  return <ShareControl label={copy.label} getData={getData}>
+    {source === "website" ? (
+      <button type="button" aria-label={copy.label}
         className="grid size-11 shrink-0 place-items-center rounded-md text-primary focus-visible:outline-2 focus-visible:outline-primary md:hover:text-primary-hover">
         <Share2 aria-hidden="true" className="size-[22px] md:size-4" />
       </button>
     ) : (
-      <Button type="button" variant="outline" onClick={share}>
+      <Button type="button" variant="outline">
         <Share2 aria-hidden="true" />{copy.withFriends}
       </Button>
-    )
-  }</ShareControl>;
+    )}
+  </ShareControl>;
 }
