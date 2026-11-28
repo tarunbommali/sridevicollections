@@ -4,12 +4,14 @@ import { useRef, useState } from "react";
 import { Info, MessageCircle, Plus, Store, Truck } from "lucide-react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
+import { Shimmer } from "@/components/ui/shimmer";
 import { getDictionary, useLocale } from "@/components/shared/language-switcher";
 import { EmptyState } from "@/components/shared/empty-state";
 import { InlineError } from "@/components/feedback/inline-error";
 import { useCart } from "@/features/cart/cart-context";
 import { formatRupees, hasMeaningfulVariant } from "@/features/cart/display";
 import { cartValidationBody, useCartValidation } from "@/features/cart/use-cart-validation";
+import { CheckoutSkeleton } from "./checkout-skeleton";
 import { useOrderConfirmation } from "./order-confirmation";
 import { getOrderPriceBreakdown } from "@/features/checkout/local-orders";
 import { readCheckoutDraft, saveCheckoutDraft, type CheckoutDraft } from "@/features/checkout/contact-draft";
@@ -70,7 +72,7 @@ export function CheckoutView({
   }
 
   if (!hydrated) {
-    return <p className="text-sm text-muted-foreground">Loading checkout...</p>;
+    return <CheckoutSkeleton />;
   }
 
   if (!orderingEnabled) {
@@ -282,7 +284,26 @@ export function CheckoutView({
             <h2 id="checkout-summary" className="text-base font-semibold">{labels.summary}</h2>
             <Link href="/cart" className="inline-flex min-h-11 items-center text-sm font-medium text-primary hover:underline">{labels.editCart}</Link>
           </div>
-          {validation.loading && <p role="status" className="text-muted-foreground">{labels.checkingCart}</p>}
+          {validation.loading && !validated && (
+            <div role="status" className="space-y-3 py-1">
+              <span className="sr-only">{labels.checkingCart}</span>
+              <div className="flex justify-between gap-3 border-b border-border pb-2.5">
+                <div className="space-y-1.5">
+                  <Shimmer className="h-4 w-44 rounded" />
+                  <Shimmer className="h-3.5 w-20 rounded" />
+                </div>
+                <Shimmer className="h-4 w-14 rounded" />
+              </div>
+              <div className="flex justify-between">
+                <Shimmer className="h-4 w-20 rounded" />
+                <Shimmer className="h-4 w-14 rounded" />
+              </div>
+              <div className="flex justify-between border-t border-border pt-3">
+                <Shimmer className="h-5 w-16 rounded" />
+                <Shimmer className="h-5 w-20 rounded" />
+              </div>
+            </div>
+          )}
           {issues.length > 0 && <InlineError>
             {issues.map((issue, index) => <p key={index}>{issue}</p>)}
           </InlineError>}

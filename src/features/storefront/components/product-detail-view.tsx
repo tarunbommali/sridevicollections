@@ -184,7 +184,7 @@ export function ProductDetailView({
                   <Share2 aria-hidden="true" />
                 </Button>
               )}</ShareControl>
-              <h1 className="col-start-1 text-[clamp(1.375rem,1.125rem_+_1.4vw,1.75rem)] leading-[1.2] font-semibold tracking-tight wrap-anywhere text-foreground lg:text-[28px] xl:text-[32px]">
+              <h1 className="col-start-1 text-[clamp(1.125rem,1rem_+_0.8vw,1.375rem)] leading-[1.25] font-semibold tracking-tight wrap-anywhere text-foreground lg:text-[22px] xl:text-[24px]">
                 {product.name}
               </h1>
               {product.brand ? (

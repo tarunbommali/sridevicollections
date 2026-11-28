@@ -1,4 +1,5 @@
 import { brand } from "@/lib/brand";
+import { Suspense } from "react";
 import Image, { getImageProps } from "next/image";
 import Link from "next/link";
 import { MapPin, Navigation } from "lucide-react";
@@ -141,7 +142,9 @@ export function StorefrontShell({
         </footer>
       )}
 
-      <MobileShoppingNav browsingCategories={browsingCategories} />
+      <Suspense fallback={null}>
+        <MobileShoppingNav browsingCategories={browsingCategories} />
+      </Suspense>
     </div>
   );
 }

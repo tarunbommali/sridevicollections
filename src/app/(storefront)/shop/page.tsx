@@ -3,7 +3,6 @@ import { StorefrontShell } from "@/components/layouts/storefront-shell";
 import { Breadcrumb } from "@/components/shared/breadcrumb";
 import { LocalizedCategoryName, LocalizedText } from "@/components/shared/localized-text";
 import { CatalogueBrowser } from "@/features/storefront/components/catalogue-browser";
-import { ShopSkeleton } from "@/features/storefront/components/shop-skeleton";
 import { CategoryTiles } from "@/features/storefront/components/mobile-shopping";
 import { readShopQuery } from "@/features/storefront/shop-filters";
 import {
@@ -51,7 +50,7 @@ export default async function ShopPage({
       <h1 className="sr-only">{currentLabel}</h1>
       {browsingCategories && (
         <div className="md:hidden">
-          <Suspense fallback={<ShopSkeleton />}>
+          <Suspense fallback={<CategoryTiles hideHeading categories={categoryRows} />}>
             <ShopCategories catalogue={catalogue} categories={categoryRows} />
           </Suspense>
         </div>
@@ -67,6 +66,9 @@ async function ShopCategories({ catalogue, categories }: {
   catalogue: ReturnType<typeof listPublicCatalogue>;
   categories: Awaited<ReturnType<typeof listPublicCategories>>;
 }) {
+  if (categories.every((category) => Boolean(category.image_url))) {
+    return <CategoryTiles hideHeading categories={categories} />;
+  }
   const result = await catalogue;
   return <CategoryTiles hideHeading categories={categories} images={Object.fromEntries(
     result.items.flatMap((item) => item.primaryImageUrl ? [[item.categorySlug, item.primaryImageUrl]] : []),

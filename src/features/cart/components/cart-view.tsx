@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ImageIcon, LoaderCircle, Trash2 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/shared/empty-state";
 import { useCart } from "@/features/cart/cart-context";
@@ -23,6 +23,7 @@ export function CartView() {
   const [couponInput, setCouponInput] = useState("");
   const [couponRequest, setCouponRequest] = useState<string | null>(null);
   const [checkoutBody, setCheckoutBody] = useState<string | null>(null);
+  const pendingCheckoutNavigation = useRef(false);
   const body = hydrated && state.items.length ? cartValidationBody(state.items, state.couponCode) : null;
   const { validated, lastValidated, previousValidated, error, loading, retry } = useCartValidation(body, 120);
   const checkoutRequested = body !== null && checkoutBody === body;
@@ -38,10 +39,14 @@ export function CartView() {
   const readyForCheckout = !!validated && cartIssues.length === 0 && !priceChanged;
 
   useEffect(() => {
-    if (checkoutRequested && readyForCheckout) router.push("/checkout");
+    if (checkoutRequested && readyForCheckout && pendingCheckoutNavigation.current) {
+      pendingCheckoutNavigation.current = false;
+      router.push("/checkout");
+    }
   }, [checkoutRequested, readyForCheckout, router]);
 
   function updateCart(action: Parameters<typeof dispatch>[0]) {
+    pendingCheckoutNavigation.current = false;
     setCheckoutBody(null);
     setCouponRequest(null);
     dispatch(action);
@@ -89,12 +94,6 @@ export function CartView() {
       }}>Try again</Button></InlineError>}
       {priceChanged && <p role="status" className="rounded-lg bg-muted p-3 text-sm text-foreground">{labels.priceChanged}</p>}
       {loading && !displayed && <CartSkeleton />}
-      {loading && displayed && (
-        <p role="status" className="flex items-center gap-2 rounded-lg bg-muted/70 px-3 py-2 text-xs font-medium text-muted-foreground">
-          <LoaderCircle aria-hidden="true" className="size-3.5 shrink-0 text-primary motion-safe:animate-spin" />
-          <span>Updating cart prices and stock...</span>
-        </p>
-      )}
       {cartIssues.length > 0 ? (
         <div
           role="alert"
@@ -106,7 +105,8 @@ export function CartView() {
         </div>
       ) : null}
 
-      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] lg:gap-6">
+      {displayed && (
+        <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] lg:gap-6">
         <div>
         {displayed && <div className="divide-y divide-border rounded-xl border border-border bg-card">
           {(displayed?.lineDetails ?? []).map((line) => {
@@ -272,13 +272,18 @@ export function CartView() {
                 <p className="text-xs text-muted-foreground">{labels.deliveryHint}</p>
               </section>
               <CartPurchasePanel subtotal={displayed.pricing.finalSubtotal} savings={breakdown.totalSavings}
-                checking={checkoutRequested && (loading || readyForCheckout)}
+                checking={checkoutRequested && loading}
                 blocked={Boolean(error || cartIssues.length)}
-                onCheckout={() => { setCheckoutBody(body); retry(); }} />
+                onCheckout={() => {
+                  pendingCheckoutNavigation.current = true;
+                  setCheckoutBody(body);
+                  retry();
+                }} />
             </div>
           )}
         </div>
-      </div>
+        </div>
+      )}
     </div>
   );
 }

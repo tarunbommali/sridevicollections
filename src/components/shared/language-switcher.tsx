@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useSyncExternalStore } from "react";
-import { Globe } from "lucide-react";
 import en from "@/i18n/dictionaries/en.json";
 import te from "@/i18n/dictionaries/te.json";
 
@@ -57,21 +56,15 @@ export function LanguageSwitcher() {
     <button
       type="button"
       onClick={toggleLocale}
+      lang={locale === "en" ? "te" : "en"}
       aria-label={
         locale === "en"
           ? "Switch language to Telugu"
           : "Switch language to English"
       }
-      className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-1.5 rounded-md px-1.5 text-[13px] font-medium text-foreground transition-colors focus-visible:outline-2 focus-visible:outline-primary md:rounded-none md:border md:border-border md:bg-card md:px-3 md:text-xs md:hover:border-primary"
+      className="inline-flex min-h-9 shrink-0 items-center justify-center whitespace-nowrap rounded-md border border-border bg-card px-2.5 py-1.5 text-xs leading-none font-semibold text-primary transition-colors hover:border-primary hover:bg-muted/50 focus-visible:outline-2 focus-visible:outline-primary max-[410px]:px-2 md:px-3"
     >
-      <Globe aria-hidden="true" className="size-5 text-primary md:size-3.5" />
-      <span className={locale === "en" ? "font-bold text-primary max-[410px]:hidden" : "hidden text-muted-foreground md:inline"}>
-        EN
-      </span>
-      <span className="hidden text-border md:inline">/</span>
-      <span className={locale === "te" ? "font-bold text-primary max-[410px]:hidden" : "hidden text-muted-foreground md:inline"}>
-        తె
-      </span>
+      {locale === "en" ? "తెలుగు" : "English"}
     </button>
   );
 }
