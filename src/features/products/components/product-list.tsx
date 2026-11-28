@@ -7,10 +7,15 @@ import {
   ChevronRight,
   Columns3,
   Download,
+  MoreVertical,
   Package,
+  Plus,
+  Search,
   Upload,
 } from "lucide-react";
 import { ProductErrorToast } from "./product-error-toast";
+import { Breadcrumb } from "@/components/shared/breadcrumb";
+import { FilterBottomSheet, FilterChip, FilterOptionList } from "@/components/shared/filter-bottom-sheet";
 import { Button } from "@/components/ui/button";
 import { TablePagination } from "@/components/shared/table-pagination";
 import { ProductImport } from "./product-import";
@@ -26,6 +31,7 @@ interface ProductListProps {
   initialProducts: ProductWithVariants[];
   initialTotal?: number;
   serverPaginated?: boolean;
+  initialTab?: "products" | "import";
   categories: CategoryRow[];
   initialGoogleSheet?: { url: string | null; lastFetchedAt: string | null };
 }
@@ -80,6 +86,14 @@ const OPTIONAL_COLUMNS: Array<{
   { id: "image", label: "Image", widthClass: "w-[160px] min-w-[160px]" },
 ];
 
+const PRODUCT_STATUS_LABELS: Record<string, string> = {
+  all: "All statuses",
+  draft: "Draft",
+  published: "Published",
+  unpublished: "Unpublished",
+  archived: "Archived",
+};
+
 const ALL_OPTIONAL_COLUMN_IDS = OPTIONAL_COLUMNS.map((c) => c.id);
 
 function formatOptionalText(value: string | null | undefined): string {
@@ -113,14 +127,19 @@ export function ProductList({
   initialProducts,
   initialTotal,
   serverPaginated = false,
+  initialTab = "products",
   categories,
   initialGoogleSheet,
 }: ProductListProps) {
-  const [activeTab, setActiveTab] = useState<"products" | "import">("products");
+  const [activeTab, setActiveTab] = useState<"products" | "import">(initialTab);
   const [importBusy, setImportBusy] = useState(false);
   const [downloadOpen, setDownloadOpen] = useState(false);
   const [downloading, setDownloading] = useState(false);
   const [columnsOpen, setColumnsOpen] = useState(false);
+  const [mobileFilterSection, setMobileFilterSection] = useState<"category" | "status">("category");
+  const [draftStatus, setDraftStatus] = useState("all");
+  const [draftCategory, setDraftCategory] = useState("");
+  const [mobileMoreOpen, setMobileMoreOpen] = useState(false);
   const [visibleColumns, setVisibleColumns] = useState<Set<OptionalProductColumn>>(
     () => new Set(ALL_OPTIONAL_COLUMN_IDS),
   );
@@ -485,8 +504,29 @@ export function ProductList({
     }
   }
 
+  const activeFilterCount =
+    (statusFilter !== "all" ? 1 : 0) + (categoryFilter ? 1 : 0);
+  const draftFilterCount =
+    (draftStatus !== "all" ? 1 : 0) + (draftCategory ? 1 : 0);
+
   return (
     <div className="flex min-h-0 flex-col gap-4">
+      <div className="md:hidden">
+        <Breadcrumb
+          items={
+            activeTab === "import"
+              ? [
+                  { label: "Home", href: "/admin" },
+                  { label: "Products", href: "/admin/products" },
+                  { label: "Import" },
+                ]
+              : [
+                  { label: "Home", href: "/admin" },
+                  { label: "Products" },
+                ]
+          }
+        />
+      </div>
       <ProductErrorToast error={error} onDismiss={() => setError(null)} />
 
       {/* Products / Import workflow tabs */}
@@ -527,20 +567,111 @@ export function ProductList({
 
       {activeTab === "products" ? (
         <div className="flex min-h-0 flex-col gap-3">
-          {/* Toolbar */}
+          {/* Unified responsive toolbar */}
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-1 flex-wrap gap-2">
-              <input
-                type="search"
-                value={search}
-                onChange={(e) => {
-                  setSearch(e.target.value);
+            <div className="flex min-w-0 flex-1 items-center gap-2">
+              <label className="relative min-w-0 flex-1 md:min-w-56">
+                <span className="sr-only">Search products</span>
+                <Search aria-hidden="true" className="pointer-events-none absolute top-3.5 left-3 size-4 text-muted-foreground" />
+                <input
+                  type="search"
+                  value={search}
+                  onChange={(e) => {
+                    setSearch(e.target.value);
+                    setPage(1);
+                  }}
+                  placeholder="Search by name, product SKU, or variant SKU"
+                  aria-label="Search products"
+                  className="min-h-11 w-full rounded-lg border border-border bg-card pr-3 pl-9 text-sm md:min-h-10"
+                />
+              </label>
+
+              <FilterBottomSheet
+                triggerLabel={activeFilterCount ? `Filters (${activeFilterCount})` : "Filters"}
+                activeCount={activeFilterCount}
+                draftCount={draftFilterCount}
+                sections={[
+                  { id: "category", label: "Category", hasSelection: Boolean(draftCategory) },
+                  { id: "status", label: "Product status", hasSelection: draftStatus !== "all" },
+                ]}
+                activeSection={mobileFilterSection}
+                onSectionChange={setMobileFilterSection}
+                onOpen={() => {
+                  setDraftCategory(categoryFilter);
+                  setDraftStatus(statusFilter);
+                  setMobileFilterSection("category");
+                }}
+                onClear={() => {
+                  setDraftCategory("");
+                  setDraftStatus("all");
+                }}
+                onApply={() => {
+                  setCategoryFilter(draftCategory);
+                  setStatusFilter(draftStatus);
                   setPage(1);
                 }}
-                placeholder="Search by name, product SKU, or variant SKU"
-                aria-label="Search products"
-                className="min-h-10 min-w-56 flex-1 rounded-lg border border-border bg-card px-3 text-sm"
-              />
+                hasChanges={() =>
+                  draftCategory !== categoryFilter || draftStatus !== statusFilter
+                }
+                triggerClassName="md:hidden"
+                desktopBreakpointQuery="(min-width: 48rem)"
+              >
+                {mobileFilterSection === "category" && (
+                  <FilterOptionList
+                    options={[
+                      { value: "", label: "All categories" },
+                      ...categories.map((category) => ({ value: category.id, label: category.name })),
+                    ]}
+                    selectedValue={draftCategory}
+                    onSelect={setDraftCategory}
+                  />
+                )}
+                {mobileFilterSection === "status" && (
+                  <FilterOptionList
+                    options={Object.entries(PRODUCT_STATUS_LABELS).map(([value, label]) => ({
+                      value,
+                      label,
+                    }))}
+                    selectedValue={draftStatus}
+                    onSelect={setDraftStatus}
+                  />
+                )}
+              </FilterBottomSheet>
+
+              <div className="relative md:hidden">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="icon"
+                  aria-label="More product actions"
+                  aria-expanded={mobileMoreOpen}
+                  onClick={() => setMobileMoreOpen((prev) => !prev)}
+                  className="min-h-11 rounded-lg normal-case tracking-normal"
+                >
+                  <MoreVertical aria-hidden="true" className="size-4" />
+                </Button>
+                {mobileMoreOpen && (
+                  <div
+                    role="menu"
+                    className="absolute right-0 z-30 mt-1.5 w-52 rounded-lg border border-border bg-card p-1 shadow-lg"
+                  >
+                    <button
+                      type="button"
+                      role="menuitem"
+                      disabled={downloading}
+                      onClick={() => {
+                        setMobileMoreOpen(false);
+                        void handleDownloadExcel();
+                      }}
+                      className="flex min-h-11 w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm hover:bg-muted"
+                    >
+                      <Download aria-hidden="true" className="size-4 text-primary" />
+                      <span>{downloading ? "Preparing Excel..." : "Download Excel"}</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+
               <select
                 value={statusFilter}
                 onChange={(e) => {
@@ -548,7 +679,7 @@ export function ProductList({
                   setPage(1);
                 }}
                 aria-label="Filter by status"
-                className="min-h-10 rounded-lg border border-border bg-card px-3 text-sm"
+                className="hidden min-h-10 rounded-lg border border-border bg-card px-3 text-sm md:block"
               >
                 <option value="all">All statuses</option>
                 <option value="draft">Draft</option>
@@ -563,7 +694,7 @@ export function ProductList({
                   setPage(1);
                 }}
                 aria-label="Filter by category"
-                className="min-h-10 max-w-full rounded-lg border border-border bg-card px-3 text-sm"
+                className="hidden min-h-10 max-w-full rounded-lg border border-border bg-card px-3 text-sm md:block"
               >
                 <option value="">All categories</option>
                 {categories.map((category) => (
@@ -572,7 +703,7 @@ export function ProductList({
               </select>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="hidden flex-wrap items-center gap-2 md:flex">
               <div ref={columnsMenuRef} className="relative">
                 <Button
                   type="button"
@@ -681,6 +812,44 @@ export function ProductList({
             </div>
           </div>
 
+          {/* Mobile active filter chips + count + New product row */}
+          <div className="space-y-2 md:hidden">
+            {activeFilterCount > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                {categoryFilter && (
+                  <FilterChip
+                    label={categoryMap.get(categoryFilter) ?? "Category"}
+                    onRemove={() => {
+                      setCategoryFilter("");
+                      setPage(1);
+                    }}
+                  />
+                )}
+                {statusFilter !== "all" && (
+                  <FilterChip
+                    label={PRODUCT_STATUS_LABELS[statusFilter] ?? statusFilter}
+                    onRemove={() => {
+                      setStatusFilter("all");
+                      setPage(1);
+                    }}
+                  />
+                )}
+              </div>
+            )}
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-xs font-medium text-muted-foreground">
+                {effectiveTotal} {effectiveTotal === 1 ? "product" : "products"}
+              </p>
+              <Link
+                href="/admin/products/new"
+                className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg bg-primary px-3.5 py-2 text-xs font-semibold text-primary-foreground transition-colors hover:bg-primary-hover"
+              >
+                <Plus aria-hidden="true" className="size-4" />
+                <span>New product</span>
+              </Link>
+            </div>
+          </div>
+
           {selectedIds.length > 0 ? (
             <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-accent/50 px-4 py-2 text-sm">
               <span className="font-medium">{selectedIds.length} selected</span>
@@ -714,10 +883,10 @@ export function ProductList({
             </div>
           ) : null}
 
-          {/* Spreadsheet-style Products table */}
-          <div className="admin-table-scroll min-h-0 max-h-[min(62dvh,36rem)] flex-1 rounded-xl border border-border bg-card">
-            <table className="w-full min-w-max border-collapse text-left text-sm">
-              <thead className="sticky top-0 z-20 border-b border-border bg-secondary text-xs font-semibold text-foreground">
+          {/* Spreadsheet-style Products table on desktop, compact list on mobile */}
+          <div className="overflow-hidden rounded-xl border border-border bg-card md:admin-table-scroll md:min-h-0 md:max-h-[min(62dvh,36rem)] md:flex-1">
+            <table className="block w-full border-collapse text-left text-sm md:table md:min-w-max">
+              <thead className="sr-only border-b border-border bg-secondary text-xs font-semibold text-foreground md:not-sr-only md:sticky md:top-0 md:z-20 md:table-header-group">
                 <tr>
                   <th className="w-11 min-w-11 bg-secondary px-3 py-2.5 md:sticky md:left-0 md:z-30">
                     <input
@@ -729,7 +898,7 @@ export function ProductList({
                       className="size-4"
                     />
                   </th>
-                  <th className="w-[230px] min-w-[230px] bg-secondary px-3 py-2.5 max-md:sticky max-md:left-0 max-md:z-30 max-md:border-r max-md:border-border md:sticky md:left-11 md:z-30">
+                  <th className="w-[230px] min-w-[230px] bg-secondary px-3 py-2.5 md:sticky md:left-11 md:z-30">
                     Product
                   </th>
                   <th className="w-[88px] min-w-[88px] bg-secondary px-2 py-2.5 md:sticky md:left-[274px] md:z-30 md:border-r md:border-border">
@@ -749,12 +918,12 @@ export function ProductList({
                   ))}
                 </tr>
               </thead>
-              <tbody className={cn("divide-y divide-border", loadingPage && "opacity-60")}>
+              <tbody className={cn("block divide-y divide-border md:table-row-group", loadingPage && "opacity-60")}>
                 {displayedRows.length === 0 ? (
-                  <tr>
+                  <tr className="block md:table-row">
                     <td
                       colSpan={3 + activeOptionalColumns.length}
-                      className="px-4 py-8 text-center text-muted-foreground"
+                      className="block px-4 py-8 text-center text-muted-foreground md:table-cell"
                     >
                       No products found.
                     </td>
@@ -766,8 +935,8 @@ export function ProductList({
                     const isExpanded = isMulti && expandedProducts.has(product.id);
 
                     const parentRow = (
-                      <tr key={product.id} className="min-h-12 bg-card align-middle transition-colors hover:bg-muted/40">
-                        <td className="w-11 min-w-11 bg-card px-3 py-2 md:sticky md:left-0 md:z-10">
+                      <tr key={product.id} className="flex items-center gap-2.5 bg-card px-3 py-2.5 align-middle transition-colors hover:bg-muted/40 md:table-row md:min-h-12 md:px-0 md:py-0">
+                        <td className="shrink-0 bg-card md:sticky md:left-0 md:z-10 md:w-11 md:min-w-11 md:px-3 md:py-2">
                           <input
                             type="checkbox"
                             checked={selectedIds.includes(product.id)}
@@ -776,7 +945,7 @@ export function ProductList({
                             className="size-4"
                           />
                         </td>
-                        <td className="w-[230px] min-w-[230px] bg-card px-3 py-2 max-md:sticky max-md:left-0 max-md:z-10 max-md:border-r max-md:border-border md:sticky md:left-11 md:z-10">
+                        <td className="min-w-0 flex-1 bg-card md:sticky md:left-11 md:z-10 md:w-[230px] md:min-w-[230px] md:px-3 md:py-2">
                           <Link
                             href={`/admin/products/${product.id}/edit`}
                             className="block truncate font-medium text-foreground hover:text-primary"
@@ -784,11 +953,13 @@ export function ProductList({
                           >
                             {product.name}
                           </Link>
-                          <p className="font-mono text-xs text-muted-foreground">
-                            {product.sku}
-                          </p>
+                          <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
+                            <span className="font-mono text-xs text-muted-foreground">
+                              {product.sku}
+                            </span>
+                          </div>
                         </td>
-                        <td className="w-[88px] min-w-[88px] bg-card px-2 py-2 md:sticky md:left-[274px] md:z-10 md:border-r md:border-border">
+                        <td className="shrink-0 bg-card md:sticky md:left-[274px] md:z-10 md:w-[88px] md:min-w-[88px] md:border-r md:border-border md:px-2 md:py-2">
                           <ProductRowActions
                             product={product}
                             onStatusAction={handleStatusAction}
@@ -800,8 +971,9 @@ export function ProductList({
                           <td
                             key={col.id}
                             className={cn(
-                              "px-3 py-2 text-[13px]",
-                              col.widthClass,
+                              col.id === "status"
+                                ? "shrink-0 md:w-[120px] md:min-w-[120px] md:table-cell md:px-3 md:py-2 md:text-[13px]"
+                                : cn("hidden px-3 py-2 text-[13px] md:table-cell", col.widthClass),
                               col.numeric && "text-right tabular-nums",
                             )}
                           >

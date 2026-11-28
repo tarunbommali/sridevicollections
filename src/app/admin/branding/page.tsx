@@ -4,6 +4,7 @@ import { listAdminCategories } from "@/features/categories/service";
 import { listAdminProducts } from "@/features/products/service";
 import { storefront } from "@/config/storefront";
 import { AdminShell } from "@/components/layouts/admin-shell";
+import { AdminPageHeader } from "@/components/layouts/admin-page-header";
 import { BrandingStudio } from "@/features/branding/components/branding-studio";
 import { DEFAULT_STOREFRONT_URL } from "@/features/branding/constants";
 
@@ -39,14 +40,11 @@ export default async function AdminBrandingPage() {
       activePath="/admin/branding"
     >
       <div className="space-y-4">
-        <div>
-          <h1 className="text-2xl font-bold text-foreground">
-            Branding &amp; Marketing
-          </h1>
-          <p className="text-sm text-muted-foreground">
-            Create promotions, improve product images and manage brand assets.
-          </p>
-        </div>
+        <AdminPageHeader
+          title="Branding & Marketing"
+          description="Create promotions, improve product images and manage brand assets."
+          breadcrumbs={[{ label: "Home", href: "/admin" }, { label: "Branding" }]}
+        />
         <BrandingStudio
           storeInfo={storeInfo}
           categories={categories.map((c) => ({ id: c.id, name: c.name }))}

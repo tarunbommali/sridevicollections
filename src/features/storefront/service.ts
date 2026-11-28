@@ -494,10 +494,21 @@ export async function listPublicCatalogue(
   categoriesPromise = listPublicCategories(),
 ) {
   await connection();
+  const categories = await categoriesPromise;
+  return readCachedCatalogue(query, categories);
+}
+
+async function readCachedCatalogue(
+  query: Partial<CatalogueQuery>,
+  categories: Awaited<ReturnType<typeof listPublicCategories>>,
+) {
+  "use cache";
+  cacheLife({ stale: 30, revalidate: 60, expire: 300 });
+  cacheTag(PUBLIC_CATEGORIES_TAG, "public-catalogue");
   const supabase = createPublicClient();
   const category = query.category?.trim().toLowerCase();
   const scopedCategories = category
-    ? (await categoriesPromise).filter((row) => row.slug.toLowerCase() === category).map((row) => row.id)
+    ? categories.filter((row) => row.slug.toLowerCase() === category).map((row) => row.id)
     : [];
   if (category && !scopedCategories.length) return filterAndSortCatalogueItems([], query);
 
@@ -509,7 +520,7 @@ export async function listPublicCatalogue(
   const search = query.search?.trim().toLowerCase();
   let matchingIds: string[] | undefined;
   if (search) {
-    const [{ data, error }, categories] = await Promise.all([productsPromise, categoriesPromise]);
+    const { data, error } = await productsPromise;
     if (!error) {
       const categoryNames = new Map(categories.map(({ id, name, slug }) => [id, categorySearchText(name, slug)]));
       matchingIds = (data ?? []).filter((product) => {
@@ -541,13 +552,11 @@ export async function listPublicCatalogue(
 
   const [
     { data: products, error: prodError },
-    categories,
     { data: variantRows },
     { data: imageRows },
     campaigns,
   ] = await Promise.all([
     productsPromise,
-    categoriesPromise,
     variantQuery.overrideTypes<CatalogueVariant[], { merge: false }>(),
     imageQuery.overrideTypes<CatalogueImageRow[], { merge: false }>(),
     loadActiveDiscountRules(supabase),
@@ -638,6 +647,15 @@ export async function getPublicProductBySlug(
   slug: string,
 ): Promise<PublicProductDetail | null> {
   await connection();
+  return readCachedProductBySlug(slug);
+}
+
+async function readCachedProductBySlug(
+  slug: string,
+): Promise<PublicProductDetail | null> {
+  "use cache";
+  cacheLife({ stale: 30, revalidate: 60, expire: 300 });
+  cacheTag(PUBLIC_CATEGORIES_TAG, "public-catalogue");
   const supabase = createPublicClient();
   const { data: product, error } = await supabase
     .from("products")

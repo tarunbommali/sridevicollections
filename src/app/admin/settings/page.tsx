@@ -4,6 +4,7 @@ import {
   listAdminDeliveryZones,
 } from "@/features/settings/service";
 import { AdminShell } from "@/components/layouts/admin-shell";
+import { AdminPageHeader } from "@/components/layouts/admin-page-header";
 import { SettingsManager } from "@/features/settings/components/settings-manager";
 
 export const instant = false;
@@ -21,14 +22,12 @@ export default async function AdminSettingsPage() {
       adminEmail={user.email}
       activePath="/admin/settings"
     >
-      <div className="space-y-6">
-        <div>
-          <h1 className="text-2xl font-bold text-foreground">Store Settings</h1>
-          <p className="text-sm text-muted-foreground">
-            Manage ordering toggle, WhatsApp number, delivery zones, and private
-            payment QR.
-          </p>
-        </div>
+      <div className="space-y-4 md:space-y-6">
+        <AdminPageHeader
+          title="Store Settings"
+          description="Manage ordering toggle, WhatsApp number, delivery zones, and private payment QR."
+          breadcrumbs={[{ label: "Home", href: "/admin" }, { label: "Settings" }]}
+        />
         <SettingsManager initialSettings={settings} initialZones={zones} />
       </div>
     </AdminShell>

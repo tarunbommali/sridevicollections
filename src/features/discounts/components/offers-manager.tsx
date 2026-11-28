@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { Plus, Tag } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { DiscountRow } from "@/features/discounts/service";
 import type { CouponRow, CouponTarget } from "@/features/coupons/service";
@@ -26,6 +27,7 @@ export function OffersManager({
   const [tab, setTab] = useState<"discounts" | "coupons" | "announcements">("discounts");
   const [discounts, setDiscounts] = useState<DiscountRow[]>(initialDiscounts);
   const [coupons, setCoupons] = useState<CouponRow[]>(initialCoupons);
+  const [createDiscountOpen, setCreateDiscountOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   // Discount form
@@ -60,6 +62,7 @@ export function OffersManager({
     }
     setDiscounts((prev) => [json.data.discount, ...prev]);
     setDiscName("");
+    setCreateDiscountOpen(false);
   }
 
   async function handleToggleDiscount(discount: DiscountRow) {
@@ -80,12 +83,13 @@ export function OffersManager({
   }
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap gap-2">
+    <div className="space-y-4 md:space-y-6">
+      <div className="grid grid-cols-3 gap-1.5 sm:flex sm:flex-wrap sm:gap-2">
         <Button
           type="button"
           variant={tab === "discounts" ? "default" : "outline"}
           onClick={() => setTab("discounts")}
+          className="min-h-10 rounded-lg px-2 text-xs normal-case tracking-normal sm:px-4 sm:text-sm"
         >
           Product offers
         </Button>
@@ -93,10 +97,18 @@ export function OffersManager({
           type="button"
           variant={tab === "coupons" ? "default" : "outline"}
           onClick={() => setTab("coupons")}
+          className="min-h-10 rounded-lg px-2 text-xs normal-case tracking-normal sm:px-4 sm:text-sm"
         >
           Coupons
         </Button>
-        <Button type="button" variant={tab === "announcements" ? "default" : "outline"} onClick={() => setTab("announcements")}>Announcements</Button>
+        <Button
+          type="button"
+          variant={tab === "announcements" ? "default" : "outline"}
+          onClick={() => setTab("announcements")}
+          className="min-h-10 rounded-lg px-2 text-xs normal-case tracking-normal sm:px-4 sm:text-sm"
+        >
+          Announcements
+        </Button>
       </div>
 
       {error ? (
@@ -109,10 +121,23 @@ export function OffersManager({
       ) : null}
 
       {tab === "discounts" ? (
-        <div className="space-y-6">
+        <div className="space-y-4 md:space-y-6">
+          <div className="flex items-center justify-between gap-2 md:hidden">
+            <h2 className="text-base font-semibold text-foreground">Store discounts</h2>
+            <Button
+              type="button"
+              size="sm"
+              onClick={() => setCreateDiscountOpen((prev) => !prev)}
+              className="rounded-lg normal-case tracking-normal"
+            >
+              <Plus aria-hidden="true" className="size-4" />
+              <span>{createDiscountOpen ? "Close" : "Create offer"}</span>
+            </Button>
+          </div>
+
           <form
             onSubmit={handleCreateDiscount}
-            className="grid gap-4 rounded-xl border border-border bg-card p-6 sm:grid-cols-3"
+            className={`${createDiscountOpen ? "grid" : "hidden md:grid"} gap-3 rounded-xl border border-border bg-card p-4 sm:grid-cols-3 sm:gap-4 sm:p-6`}
           >
             <input
               value={discName}
@@ -156,46 +181,64 @@ export function OffersManager({
               required
               className="min-h-11 rounded-lg border border-border bg-card px-3 text-sm"
             />
-            <Button type="submit">Create Store Discount</Button>
+            <Button type="submit" className="rounded-lg normal-case tracking-normal">
+              Create store discount
+            </Button>
           </form>
 
-          <div className="overflow-x-auto rounded-xl border border-border bg-card">
-            <table className="w-full text-left text-sm">
-              <thead className="border-b border-border bg-muted/50 text-xs uppercase text-muted-foreground">
-                <tr>
-                  <th className="px-4 py-3">Name</th>
-                  <th className="px-4 py-3">Scope</th>
-                  <th className="px-4 py-3">Value</th>
-                  <th className="px-4 py-3">Status</th>
-                  <th className="px-4 py-3 text-right">Action</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border">
-                {discounts.map((d) => (
-                  <tr key={d.id}>
-                    <td className="px-4 py-3 font-medium">{d.name}</td>
-                    <td className="px-4 py-3 capitalize">{d.scope}</td>
-                    <td className="px-4 py-3">
-                      {d.type === "percentage" ? `${d.value}%` : `₹${d.value}`}
-                    </td>
-                    <td className="px-4 py-3">
-                      {d.is_active ? "Active" : "Inactive"}
-                    </td>
-                    <td className="px-4 py-3 text-right">
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        onClick={() => handleToggleDiscount(d)}
-                      >
-                        {d.is_active ? "Deactivate" : "Activate"}
-                      </Button>
-                    </td>
+          {discounts.length === 0 ? (
+            <div className="rounded-xl border border-border bg-card p-6 text-center">
+              <Tag aria-hidden="true" className="mx-auto size-8 text-muted-foreground" />
+              <p className="mt-2 text-sm font-semibold text-foreground">No offers yet</p>
+              <p className="mt-1 text-xs text-muted-foreground">
+                Create an offer to promote your products.
+              </p>
+            </div>
+          ) : (
+            <div className="overflow-hidden rounded-xl border border-border bg-card md:overflow-x-auto">
+              <table className="block w-full text-left text-sm md:table">
+                <thead className="sr-only border-b border-border bg-muted/50 text-xs text-muted-foreground md:not-sr-only md:table-header-group">
+                  <tr>
+                    <th className="px-4 py-3">Name</th>
+                    <th className="px-4 py-3">Scope</th>
+                    <th className="px-4 py-3">Value</th>
+                    <th className="px-4 py-3">Status</th>
+                    <th className="px-4 py-3 text-right">Action</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody className="block divide-y divide-border md:table-row-group">
+                  {discounts.map((d) => (
+                    <tr key={d.id} className="flex items-center justify-between gap-3 px-3.5 py-3 md:table-row md:px-0 md:py-0">
+                      <td className="min-w-0 flex-1 font-medium md:px-4 md:py-3">
+                        <p className="truncate">{d.name}</p>
+                        <p className="mt-0.5 text-xs text-muted-foreground md:hidden">
+                          {d.scope} · {d.type === "percentage" ? `${d.value}%` : `₹${d.value}`} · {d.is_active ? "Active" : "Inactive"}
+                        </p>
+                      </td>
+                      <td className="hidden capitalize md:table-cell md:px-4 md:py-3">{d.scope}</td>
+                      <td className="hidden md:table-cell md:px-4 md:py-3">
+                        {d.type === "percentage" ? `${d.value}%` : `₹${d.value}`}
+                      </td>
+                      <td className="hidden md:table-cell md:px-4 md:py-3">
+                        {d.is_active ? "Active" : "Inactive"}
+                      </td>
+                      <td className="shrink-0 md:px-4 md:py-3 md:text-right">
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          className="rounded-lg normal-case tracking-normal"
+                          onClick={() => handleToggleDiscount(d)}
+                        >
+                          {d.is_active ? "Deactivate" : "Activate"}
+                        </Button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
       ) : null}
       <div hidden={tab !== "coupons"} className="space-y-4">

@@ -1,4 +1,6 @@
-import { createClient } from "@/lib/server";
+import { cacheLife, cacheTag } from "next/cache";
+import { connection } from "next/server";
+import { createPublicClient } from "@/lib/server";
 import { AppError } from "@/lib/errors/app-error";
 import type { Database } from "@/types/database.types";
 
@@ -88,7 +90,15 @@ export function calculateDeliveryFee(params: {
 }
 
 export async function listPublicDeliveryZones(): Promise<DeliveryZoneRow[]> {
-  const supabase = await createClient();
+  await connection();
+  return readCachedDeliveryZones();
+}
+
+async function readCachedDeliveryZones(): Promise<DeliveryZoneRow[]> {
+  "use cache";
+  cacheLife({ stale: 30, revalidate: 60, expire: 300 });
+  cacheTag("public-delivery-zones");
+  const supabase = createPublicClient();
   const { data, error } = await supabase
     .from("delivery_zones")
     .select("*")

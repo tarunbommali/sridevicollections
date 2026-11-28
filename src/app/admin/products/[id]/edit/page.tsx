@@ -5,6 +5,7 @@ import { listProductImages } from "@/features/images/service";
 import { getAdminProductById } from "@/features/products/service";
 import { isAppError } from "@/lib/errors/app-error";
 import { AdminShell } from "@/components/layouts/admin-shell";
+import { AdminPageHeader } from "@/components/layouts/admin-page-header";
 import { ProductEditor } from "@/features/products/components/product-editor";
 
 export const instant = false;
@@ -38,15 +39,16 @@ export default async function AdminEditProductPage({
       adminEmail={user.email}
       activePath="/admin/products"
     >
-      <div className="space-y-6">
-        <div>
-          <h1 className="text-2xl font-bold text-foreground">
-            Edit {product.name}
-          </h1>
-          <p className="font-mono text-xs text-muted-foreground">
-            {product.sku}
-          </p>
-        </div>
+      <div className="space-y-4 md:space-y-6">
+        <AdminPageHeader
+          title={`Edit ${product.name}`}
+          description={<span className="font-mono text-xs">{product.sku}</span>}
+          breadcrumbs={[
+            { label: "Home", href: "/admin" },
+            { label: "Products", href: "/admin/products" },
+            { label: "Edit" },
+          ]}
+        />
         <ProductEditor
           categories={categories}
           initialProduct={product}

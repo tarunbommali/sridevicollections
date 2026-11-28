@@ -1,7 +1,8 @@
 ﻿"use client";
 
 import { useDeferredValue, useRef, useState } from "react";
-import { Search, SlidersHorizontal } from "lucide-react";
+import { Search } from "lucide-react";
+import { FilterBottomSheet, FilterChip, FilterOptionList } from "@/components/shared/filter-bottom-sheet";
 import { Button } from "@/components/ui/button";
 import type { InventoryItemSummary } from "@/features/inventory/service";
 import { inventoryInputClass } from "./inventory-dialog";
@@ -35,7 +36,10 @@ export function InventoryManager({ initialItems }: { initialItems: InventoryItem
   const [category, setCategory] = useState("");
   const [stock, setStock] = useState<StockFilter>("all");
   const [expiry, setExpiry] = useState<ExpiryFilter>("all");
-  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [filterSection, setFilterSection] = useState<"category" | "stock" | "expiry">("category");
+  const [draftCategory, setDraftCategory] = useState("");
+  const [draftStock, setDraftStock] = useState<StockFilter>("all");
+  const [draftExpiry, setDraftExpiry] = useState<ExpiryFilter>("all");
   const [page, setPage] = useState(1);
   const [modal, setModal] = useState<{ item: InventoryItemSummary; type: "adjust" | "history" }>();
   const [refreshing, setRefreshing] = useState(false);
@@ -60,6 +64,9 @@ export function InventoryManager({ initialItems }: { initialItems: InventoryItem
   const start = (currentPage - 1) * PAGE_SIZE;
   const visible = matching.slice(start, start + PAGE_SIZE);
   const isFiltered = !!(query || category || stock !== "all" || expiry !== "all");
+  const activeFilterCount = (category ? 1 : 0) + (stock !== "all" ? 1 : 0) + (expiry !== "all" ? 1 : 0);
+  const draftFilterCount = (draftCategory ? 1 : 0) + (draftStock !== "all" ? 1 : 0) + (draftExpiry !== "all" ? 1 : 0);
+  const categoryNameById = new Map(categories);
   const adjustmentsAvailable = !refreshing && !error;
 
   function reset() {
@@ -127,11 +134,66 @@ export function InventoryManager({ initialItems }: { initialItems: InventoryItem
             <input type="search" placeholder="Search name or SKU" className={`${inventoryInputClass} pl-9`}
               value={query} onChange={(event) => { setQuery(event.target.value); setPage(1); }} />
           </label>
-          <Button type="button" variant="outline" className="rounded-md px-3 normal-case tracking-normal lg:hidden"
-            aria-expanded={filtersOpen} aria-controls="inventory-filters" onClick={() => setFiltersOpen(!filtersOpen)}>
-            <SlidersHorizontal aria-hidden="true" /> Filters
-          </Button>
-          <div id="inventory-filters" className={`${filtersOpen ? "grid" : "hidden"} w-full grid-cols-2 items-end gap-2 lg:flex lg:w-auto`}>
+          <FilterBottomSheet
+            triggerLabel={activeFilterCount ? `Filters (${activeFilterCount})` : "Filters"}
+            activeCount={activeFilterCount}
+            draftCount={draftFilterCount}
+            sections={[
+              { id: "category", label: "Category", hasSelection: Boolean(draftCategory) },
+              { id: "stock", label: "Stock status", hasSelection: draftStock !== "all" },
+              { id: "expiry", label: "Expiry status", hasSelection: draftExpiry !== "all" },
+            ]}
+            activeSection={filterSection}
+            onSectionChange={setFilterSection}
+            onOpen={() => {
+              setDraftCategory(category);
+              setDraftStock(stock);
+              setDraftExpiry(expiry);
+              setFilterSection("category");
+            }}
+            onClear={() => {
+              setDraftCategory("");
+              setDraftStock("all");
+              setDraftExpiry("all");
+            }}
+            onApply={() => {
+              setCategory(draftCategory);
+              setStock(draftStock);
+              setExpiry(draftExpiry);
+              setPage(1);
+            }}
+            hasChanges={() =>
+              draftCategory !== category || draftStock !== stock || draftExpiry !== expiry
+            }
+            triggerClassName="lg:hidden"
+            desktopBreakpointQuery="(min-width: 64rem)"
+          >
+            {filterSection === "category" && (
+              <FilterOptionList
+                options={[
+                  { value: "", label: "All categories" },
+                  ...categories.map(([id, name]) => ({ value: id, label: name })),
+                ]}
+                selectedValue={draftCategory}
+                onSelect={setDraftCategory}
+              />
+            )}
+            {filterSection === "stock" && (
+              <FilterOptionList
+                options={Object.entries(stockOptions).map(([value, label]) => ({ value, label }))}
+                selectedValue={draftStock}
+                onSelect={(value) => setDraftStock(value as StockFilter)}
+              />
+            )}
+            {filterSection === "expiry" && (
+              <FilterOptionList
+                options={Object.entries(expiryOptions).map(([value, label]) => ({ value, label }))}
+                selectedValue={draftExpiry}
+                onSelect={(value) => setDraftExpiry(value as ExpiryFilter)}
+              />
+            )}
+          </FilterBottomSheet>
+          <div id="inventory-filters" className="hidden w-full grid-cols-2 items-end gap-2 lg:flex lg:w-auto">
             <label className="min-w-0 text-xs font-medium">Category
               <select className={`mt-1 max-w-48 ${inventoryInputClass}`} value={category}
                 onChange={(event) => { setCategory(event.target.value); setPage(1); }}>
@@ -155,6 +217,29 @@ export function InventoryManager({ initialItems }: { initialItems: InventoryItem
               disabled={!isFiltered} onClick={reset}>Reset filters</Button>
           </div>
         </div>
+
+        {activeFilterCount > 0 && (
+          <div className="flex flex-wrap items-center gap-1.5 lg:hidden">
+            {category && (
+              <FilterChip
+                label={categoryNameById.get(category) ?? "Category"}
+                onRemove={() => { setCategory(""); setPage(1); }}
+              />
+            )}
+            {stock !== "all" && (
+              <FilterChip
+                label={stockOptions[stock]}
+                onRemove={() => { setStock("all"); setPage(1); }}
+              />
+            )}
+            {expiry !== "all" && (
+              <FilterChip
+                label={expiryOptions[expiry]}
+                onRemove={() => { setExpiry("all"); setPage(1); }}
+              />
+            )}
+          </div>
+        )}
 
         <p aria-live="polite" className="text-sm text-muted-foreground">
           {refreshing ? "Refreshing inventory…" : error ? "" : matching.length
@@ -205,7 +290,7 @@ export function InventoryManager({ initialItems }: { initialItems: InventoryItem
                       <td role="cell" className="mt-2 xl:mt-0">
                         <span className={`inline-block rounded px-2 py-0.5 text-xs ${stockColors[status]}`}>{stockOptions[status]}</span>
                       </td>
-                      <td role="cell" className="col-span-2 mt-1 text-xs text-muted-foreground xl:mt-0">
+                      <td role="cell" className={`col-span-2 mt-1 text-xs text-muted-foreground xl:mt-0 ${!item.requiresExpiry && !item.expiryDate ? "hidden xl:table-cell" : ""}`}>
                         <span className="xl:hidden">Expiry </span>{item.expiryDate ?? (item.requiresExpiry ? "Date not set" : "—")}
                         {item.expiryStatus === "expired" && <span className="ml-1 text-destructive">Expired</span>}
                         {item.expiryStatus === "expiring_soon" && <span className="ml-1 text-warning">Expiring soon</span>}
@@ -226,9 +311,9 @@ export function InventoryManager({ initialItems }: { initialItems: InventoryItem
           </div>
         )}
         {pageCount > 1 && <nav aria-label="Inventory pages" className="flex flex-wrap items-center justify-between gap-2">
-          <Button type="button" variant="outline" disabled={currentPage === 1} onClick={() => setPage(currentPage - 1)}>Previous</Button>
+          <Button type="button" variant="outline" className="rounded-lg normal-case tracking-normal" disabled={currentPage === 1} onClick={() => setPage(currentPage - 1)}>Previous</Button>
           <span className="text-sm text-muted-foreground">Page {currentPage} of {pageCount}</span>
-          <Button type="button" variant="outline" disabled={currentPage === pageCount} onClick={() => setPage(currentPage + 1)}>Next</Button>
+          <Button type="button" variant="outline" className="rounded-lg normal-case tracking-normal" disabled={currentPage === pageCount} onClick={() => setPage(currentPage + 1)}>Next</Button>
         </nav>}
       </section>
       {modal?.type === "adjust" && <StockAdjustmentDialog key={modal.item.variantId} item={modal.item} onClose={close}

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ImageIcon } from "lucide-react";
+import { ImageIcon, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { categoryThumbnailUrlSchema } from "@/features/categories/schemas";
 import type { CategoryRow } from "@/features/categories/service";
@@ -22,6 +22,7 @@ export function CategoryManager({ initialCategories }: CategoryManagerProps) {
   const [selectedThumbnail, setSelectedThumbnail] = useState<{ file: File; preview: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [mobileFormOpen, setMobileFormOpen] = useState(false);
   const nameInput = useRef<HTMLInputElement>(null);
   const editingCategory = categories.find((category) => category.id === editingId);
   const customThumbnail = thumbnailUrl.trim();
@@ -41,6 +42,7 @@ export function CategoryManager({ initialCategories }: CategoryManagerProps) {
     setDescription("");
     setThumbnailUrl("");
     setSelectedThumbnail(null);
+    setMobileFormOpen(false);
     setError(null);
   }
 
@@ -51,6 +53,7 @@ export function CategoryManager({ initialCategories }: CategoryManagerProps) {
     setDescription(category.description ?? "");
     setThumbnailUrl(category.image_url ?? "");
     setSelectedThumbnail(null);
+    setMobileFormOpen(true);
     setError(null);
     nameInput.current?.focus();
   }
@@ -126,15 +129,38 @@ export function CategoryManager({ initialCategories }: CategoryManagerProps) {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 md:space-y-6">
+      <div className="flex items-center justify-between gap-2 md:hidden">
+        <h2 className="text-base font-semibold text-foreground">All categories</h2>
+        <Button
+          type="button"
+          size="sm"
+          onClick={() => {
+            if (mobileFormOpen && editingCategory) resetForm();
+            else setMobileFormOpen((prev) => !prev);
+          }}
+          className="rounded-lg normal-case tracking-normal"
+        >
+          <Plus aria-hidden="true" className="size-4" />
+          <span>{mobileFormOpen ? "Close" : "Add category"}</span>
+        </Button>
+      </div>
+
       <form
         onSubmit={handleSubmit}
         aria-busy={submitting}
-        className="rounded-xl border border-border bg-card p-4 sm:p-6"
+        className={`${mobileFormOpen || editingCategory ? "block" : "hidden md:block"} rounded-xl border border-border bg-card p-4 sm:p-6`}
       >
-        <h2 className="text-base font-semibold text-foreground">
-          {editingCategory ? "Edit Category" : "Add Category"}
-        </h2>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-base font-semibold text-foreground">
+            {editingCategory ? "Edit Category" : "Add Category"}
+          </h2>
+          {editingCategory ? (
+            <span className="font-mono text-xs text-muted-foreground">
+              /{editingCategory.slug}
+            </span>
+          ) : null}
+        </div>
         {error ? (
           <p role="alert" className="mt-2 text-sm text-destructive">
             {error}
@@ -250,16 +276,16 @@ export function CategoryManager({ initialCategories }: CategoryManagerProps) {
           </div>
         ) : null}
         <div className="mt-4 flex flex-wrap gap-2">
-          <Button type="submit" disabled={submitting}>
+          <Button type="submit" disabled={submitting} className="rounded-lg normal-case tracking-normal">
             {submitting ? "Saving…" : editingCategory ? "Save Changes" : "Create Category"}
           </Button>
-          {editingCategory ? <Button type="button" variant="outline" disabled={submitting} onClick={resetForm}>Cancel</Button> : null}
+          {editingCategory ? <Button type="button" variant="outline" className="rounded-lg normal-case tracking-normal" disabled={submitting} onClick={resetForm}>Cancel</Button> : null}
         </div>
       </form>
 
-      <div className="overflow-x-auto rounded-xl border border-border bg-card">
-        <table className="w-full text-left text-sm">
-          <thead className="border-b border-border bg-muted/50 text-xs uppercase text-muted-foreground">
+      <div className="overflow-hidden rounded-xl border border-border bg-card md:overflow-x-auto">
+        <table className="block w-full text-left text-sm md:table">
+          <thead className="sr-only border-b border-border bg-muted/50 text-xs text-muted-foreground md:not-sr-only md:table-header-group">
             <tr>
               <th className="px-4 py-3">Order</th>
               <th className="px-4 py-3">Name</th>
@@ -268,15 +294,15 @@ export function CategoryManager({ initialCategories }: CategoryManagerProps) {
               <th className="px-4 py-3 text-right">Action</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-border">
+          <tbody className="block divide-y divide-border md:table-row-group">
             {categories.map((category) => {
               const rowThumbnail = category.image_url;
               return (
-              <tr key={category.id}>
-                <td className="px-4 py-3 font-mono text-xs">
+              <tr key={category.id} className="flex items-center justify-between gap-2.5 px-3 py-2.5 md:table-row md:px-0 md:py-0">
+                <td className="hidden font-mono text-xs md:table-cell md:px-4 md:py-3">
                   {category.display_order}
                 </td>
-                <td className="px-4 py-3 font-medium text-foreground">
+                <td className="min-w-0 flex-1 font-medium text-foreground md:px-4 md:py-3">
                   <div className="flex items-center gap-3">
                     <div className="relative grid size-9 shrink-0 place-items-center overflow-hidden rounded-md border border-border bg-secondary text-muted-foreground">
                       {rowThumbnail ? (
@@ -295,15 +321,17 @@ export function CategoryManager({ initialCategories }: CategoryManagerProps) {
                         />
                       )}
                     </div>
-                    <span>{category.name}</span>
+                    <div className="min-w-0">
+                      <span className="block truncate">{category.name}</span>
+                    </div>
                   </div>
                 </td>
-                <td className="px-4 py-3 font-mono text-xs text-muted-foreground">
+                <td className="hidden font-mono text-xs text-muted-foreground md:table-cell md:px-4 md:py-3">
                   {category.slug}
                 </td>
-                <td className="px-4 py-3">
+                <td className="shrink-0 md:table-cell md:px-4 md:py-3">
                   <span
-                    className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium ${
+                    className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-medium md:px-2.5 md:text-xs ${
                       category.is_active
                         ? "bg-success/10 text-success-text"
                         : "bg-muted text-muted-foreground"
@@ -312,15 +340,16 @@ export function CategoryManager({ initialCategories }: CategoryManagerProps) {
                     {category.is_active ? "Active" : "Inactive"}
                   </span>
                 </td>
-                <td className="px-4 py-3">
-                  <div className="flex justify-end gap-2">
-                    <Button type="button" size="sm" variant="outline" aria-label={`Edit ${category.name}`} disabled={submitting} onClick={() => handleEdit(category)}>
+                <td className="shrink-0 md:px-4 md:py-3">
+                  <div className="flex justify-end gap-1.5 md:gap-2">
+                    <Button type="button" size="sm" variant="outline" className="rounded-lg normal-case tracking-normal" aria-label={`Edit ${category.name}`} disabled={submitting} onClick={() => handleEdit(category)}>
                       Edit
                     </Button>
                     <Button
                       type="button"
                       size="sm"
                       variant="outline"
+                      className="rounded-lg normal-case tracking-normal"
                       disabled={submitting}
                       onClick={() => saveCategory({ isActive: !category.is_active }, category.id)}
                     >

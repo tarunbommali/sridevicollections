@@ -11,6 +11,7 @@ import { InlineError } from "@/components/feedback/inline-error";
 import { useCart } from "@/features/cart/cart-context";
 import { formatRupees, hasMeaningfulVariant } from "@/features/cart/display";
 import { cartValidationBody, useCartValidation } from "@/features/cart/use-cart-validation";
+import { previewCartPrices } from "@/features/cart/price-preview";
 import { CheckoutSkeleton } from "./checkout-skeleton";
 import { useOrderConfirmation } from "./order-confirmation";
 import { getOrderPriceBreakdown } from "@/features/checkout/local-orders";
@@ -52,11 +53,17 @@ export function CheckoutView({
   const validation = useCartValidation(validationBody);
   const [review, setReview] = useState<{ body: string | null; data: ValidatedCartResponse }>();
   const validated = review && review.body === validationBody ? review.data : validation.validated;
+  const quantities = new Map(state.items.map(({ variantId, quantity }) => [variantId, quantity]));
+  const hasKnownItems = Boolean(validation.lastValidated?.lineDetails?.some((line) => quantities.has(line.variantId)));
+  const preview = !validated && hasKnownItems && validation.lastValidated
+    ? previewCartPrices(validation.lastValidated, state.items, state.couponCode)
+    : null;
+  const displayedSummary = validated ?? preview;
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const requestInFlight = useRef(false);
-  const pricing = validated?.pricing;
-  const breakdown = validated ? getOrderPriceBreakdown(validated) : null;
+  const pricing = displayedSummary?.pricing;
+  const breakdown = displayedSummary ? getOrderPriceBreakdown(displayedSummary) : null;
   const deliveryKnown = !!validated && (fulfillment === "pickup" || validated.delivery.eligible);
   const issues = validated?.issues ?? [];
   const pending = orderConfirmation.pending;
@@ -284,7 +291,7 @@ export function CheckoutView({
             <h2 id="checkout-summary" className="text-base font-semibold">{labels.summary}</h2>
             <Link href="/cart" className="inline-flex min-h-11 items-center text-sm font-medium text-primary hover:underline">{labels.editCart}</Link>
           </div>
-          {validation.loading && !validated && (
+          {validation.loading && !displayedSummary && (
             <div role="status" className="space-y-3 py-1">
               <span className="sr-only">{labels.checkingCart}</span>
               <div className="flex justify-between gap-3 border-b border-border pb-2.5">
@@ -307,8 +314,8 @@ export function CheckoutView({
           {issues.length > 0 && <InlineError>
             {issues.map((issue, index) => <p key={index}>{issue}</p>)}
           </InlineError>}
-          {!!validated?.lineDetails?.length && <ul className="divide-y divide-border border-b border-border">
-            {validated.lineDetails.map((line) => (
+          {!!displayedSummary?.lineDetails?.length && <ul className="divide-y divide-border border-b border-border">
+            {displayedSummary.lineDetails.map((line) => (
               <li key={line.variantId} className="flex justify-between gap-3 py-2.5">
                 <div className="min-w-0">
                   <p className="font-medium wrap-anywhere">{line.productName}</p>

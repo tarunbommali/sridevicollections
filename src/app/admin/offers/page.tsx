@@ -4,6 +4,7 @@ import { listAdminCoupons, listAdminCouponTargets } from "@/features/coupons/ser
 import { listAdminAnnouncements } from "@/features/announcements/service";
 import { createClient } from "@/lib/server";
 import { AdminShell } from "@/components/layouts/admin-shell";
+import { AdminPageHeader } from "@/components/layouts/admin-page-header";
 import { OffersManager } from "@/features/discounts/components/offers-manager";
 import { getAdminStoreSettings } from "@/features/settings/service";
 
@@ -28,15 +29,12 @@ export default async function AdminOffersPage() {
       adminEmail={user.email}
       activePath="/admin/offers"
     >
-      <div className="space-y-6">
-        <div>
-          <h1 className="text-2xl font-bold text-foreground">
-            Offers
-          </h1>
-          <p className="text-sm text-muted-foreground">
-            Manage store discounts and announcements.
-          </p>
-        </div>
+      <div className="space-y-4 md:space-y-6">
+        <AdminPageHeader
+          title="Offers"
+          description="Manage store discounts and announcements."
+          breadcrumbs={[{ label: "Home", href: "/admin" }, { label: "Offers" }]}
+        />
         <OffersManager initialDiscounts={discounts} initialCoupons={coupons} initialAnnouncements={announcements}
           initialTargets={targets} products={products.data ?? []} categories={categories.data ?? []}
           websiteShare={{

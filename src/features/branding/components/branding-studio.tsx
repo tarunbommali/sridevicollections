@@ -228,11 +228,11 @@ export function BrandingStudio({
 
   return (
     <div className="space-y-4">
-      {/* Four-tab navigation */}
+      {/* Responsive tab navigation: 2-column grid on mobile, horizontal tabs on desktop */}
       <div
         role="tablist"
         aria-label="Branding sections"
-        className="flex gap-1 overflow-x-auto border-b border-border"
+        className="grid grid-cols-2 gap-2 md:flex md:gap-1 md:overflow-x-auto md:border-b md:border-border"
       >
         {(
           [
@@ -242,7 +242,7 @@ export function BrandingStudio({
             { id: "assets", label: "Brand Assets" },
             { id: "guidelines", label: "Guidelines" },
           ] as const
-        ).map((tab) => {
+        ).map((tab, index) => {
           const isSelected = activeTab === tab.id;
           return (
             <button
@@ -251,10 +251,12 @@ export function BrandingStudio({
               role="tab"
               aria-selected={isSelected}
               onClick={() => setActiveTab(tab.id)}
-              className={`min-h-11 border-b-2 px-4 text-sm font-medium transition ${
+              className={`min-h-11 rounded-lg border px-3 py-2 text-center text-xs font-medium transition md:rounded-none md:border-0 md:border-b-2 md:bg-transparent md:px-4 md:text-sm ${
+                index === 4 ? "col-span-2 md:col-span-1" : ""
+              } ${
                 isSelected
-                  ? "border-primary text-primary"
-                  : "border-transparent text-muted-foreground hover:text-foreground"
+                  ? "border-primary bg-primary/10 text-primary md:bg-transparent"
+                  : "border-border bg-card text-muted-foreground hover:text-foreground md:border-transparent"
               }`}
             >
               {tab.label}
