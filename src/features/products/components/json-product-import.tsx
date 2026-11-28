@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { TablePagination } from "@/components/shared/table-pagination";
 import {
   EXAMPLE_JSON_PRODUCTS,
-  MASTER_JSON_PRODUCT_PROMPT,
+  buildJsonProductPrompt,
   type DuplicateResolution,
   type JsonImportCommitResult,
   type JsonImportPreviewItem,
@@ -28,6 +28,7 @@ const STATUS_LABELS: Record<JsonImportStatus, string> = {
 };
 
 interface JsonProductImportProps {
+  categoryNames: readonly string[];
   onCommitted: () => Promise<void>;
   onError: (error: string | null) => void;
   onBusyChange?: (busy: boolean) => void;
@@ -35,6 +36,7 @@ interface JsonProductImportProps {
 }
 
 export function JsonProductImport({
+  categoryNames,
   onCommitted,
   onError,
   onBusyChange,
@@ -53,6 +55,7 @@ export function JsonProductImport({
 
   const confirmDialogRef = useRef<HTMLDialogElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const prompt = buildJsonProductPrompt(categoryNames);
 
   function updateBusy(next: "preview" | "commit" | undefined) {
     setBusy(next);
@@ -62,7 +65,7 @@ export function JsonProductImport({
   async function handleCopyPrompt() {
     setLocalError(null);
     try {
-      await navigator.clipboard.writeText(MASTER_JSON_PRODUCT_PROMPT);
+      await navigator.clipboard.writeText(prompt);
       setPromptCopied(true);
       window.setTimeout(() => setPromptCopied(false), 2500);
     } catch {
@@ -229,7 +232,7 @@ export function JsonProductImport({
                 Generate products with AI
               </p>
               <p className="text-xs text-muted-foreground">
-                Copy the prompt, upload your product photos to ChatGPT, provide the prices and paste the generated JSON here.
+                Copy the prompt and upload your product photos to ChatGPT. Provide prices, resolve any suggested categories, then use the JSON code block’s Copy button and paste the result here.
               </p>
             </div>
           </div>
@@ -277,7 +280,7 @@ export function JsonProductImport({
 
         {showPrompt && (
           <pre className="admin-table-scroll max-h-60 whitespace-pre-wrap rounded-md border border-border bg-card p-3 text-xs text-foreground">
-            {MASTER_JSON_PRODUCT_PROMPT}
+            {prompt}
           </pre>
         )}
       </div>

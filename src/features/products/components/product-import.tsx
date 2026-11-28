@@ -48,6 +48,7 @@ export function ProductImport({
   onBusyChange,
   onViewProducts,
   initialGoogleSheet,
+  categoryNames = [],
   embedded = false,
 }: {
   onCommitted: () => Promise<void>;
@@ -55,6 +56,7 @@ export function ProductImport({
   onBusyChange?: (busy: boolean) => void;
   onViewProducts?: () => void;
   initialGoogleSheet?: { url: string | null; lastFetchedAt: string | null };
+  categoryNames?: readonly string[];
   embedded?: boolean;
 }) {
   const [open, setOpen] = useState(embedded);
@@ -397,6 +399,7 @@ export function ProductImport({
 
           {source === "json" ? (
             <JsonProductImport
+              categoryNames={categoryNames}
               onCommitted={onCommitted}
               onError={onError}
               onBusyChange={onBusyChange}

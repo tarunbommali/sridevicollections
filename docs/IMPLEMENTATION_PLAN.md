@@ -12,6 +12,7 @@ The following areas exist in the repository. Release gates apply separately to e
 | Storefront | Bilingual navigation, responsive grid, photo-led product details, search, a desktop filter sidebar and two-column mobile filter sheet, related products, information pages and website sharing | Mobile and desktop smoke tests, gallery and typography checks, filter layout, apply and dismissal checks, cart action state, share fallback checks and owner review of policy copy |
 | Cart and checkout | Local cart with product-detail quantity edits, instant price previews, debounced server validation, a mobile purchase summary, unavailable item recovery, checkout quote revalidation, fulfillment choices, WhatsApp draft and browser-local confirmation | Test variant quantities, optimistic totals, coupon and stock reconciliation, stale responses, checkout gating, delivery, pending recovery and one-time cart updates |
 | Spreadsheets | CSV/XLSX upload or saved Google Sheet preview, explicit commit, SKU upsert and export | Verify draft import and safe retry against disposable data |
+| JSON product import | Copyable AI prompt with current category names, category suggestions for unmatched products, and fenced JSON output for preview and explicit import | Verify the prompt’s code block copies as a valid array and resolve new categories before preview |
 
 ## Release sequence
 

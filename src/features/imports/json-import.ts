@@ -11,7 +11,6 @@ import type {
 
 export {
   EXAMPLE_JSON_PRODUCTS,
-  MASTER_JSON_PRODUCT_PROMPT,
   type DuplicateMatchCandidate,
   type DuplicateResolution,
   type JsonImportCommitResult,

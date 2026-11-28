@@ -83,6 +83,7 @@ describe("JSON Product Import tab", () => {
     render(
       <ProductImport
         embedded
+        categoryNames={["Hair Accessories", "Bags & Purses", "Personal Care"]}
         onCommitted={onCommitted}
         onError={vi.fn()}
         onViewProducts={onViewProducts}
@@ -93,7 +94,23 @@ describe("JSON Product Import tab", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Copy AI prompt" }));
     await waitFor(() => expect(writeText).toHaveBeenCalledOnce());
-    expect(writeText.mock.calls[0][0]).toContain("Sridevi Collections — Product JSON Generator");
+    const prompt = writeText.mock.calls[0][0];
+    expect(prompt).toContain("Sridevi Collections — Product JSON Generator");
+    expect(prompt).toContain('["Hair Accessories","Bags & Purses","Personal Care"]');
+    expect(prompt).toContain("suggest one concise new category name");
+    expect(prompt).toContain("Wait for every category to be resolved");
+    expect(prompt).toContain("Keep the entire final response to that one code block");
+    const example = prompt.match(/^```json\n([\s\S]+?)\n```$/m)?.[1];
+    expect(example).toBeDefined();
+    expect(JSON.parse(example!)).toEqual([
+      {
+        name: "Product name",
+        description: "Simple product description.",
+        category: "Hair Accessories",
+        original_price: 199,
+        selling_price: 99,
+      },
+    ]);
 
     fireEvent.click(screen.getByRole("button", { name: "Load example" }));
     fireEvent.click(screen.getByRole("button", { name: "Validate & preview" }));

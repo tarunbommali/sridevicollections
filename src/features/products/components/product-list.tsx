@@ -1072,6 +1072,7 @@ export function ProductList({
       ) : (
         <ProductImport
           embedded
+          categoryNames={categories.map(({ name }) => name)}
           onCommitted={refreshProducts}
           onError={setError}
           onBusyChange={setImportBusy}
