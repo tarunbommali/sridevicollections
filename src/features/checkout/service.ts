@@ -118,17 +118,21 @@ async function evaluateCart(
     throw new AppError("DB_ERROR", "Failed to validate cart pricing or availability.", 503);
   }
 
+  const giftPackingUnitPrice = typeof store.gift_packing_fee === "number"
+    ? (store.gift_packing_free ? 0 : store.gift_packing_fee)
+    : null;
+  const baseProductColumns = "id, name, slug, category_id, type, status, requires_expiry";
   const productIds = [
     ...new Set((variants ?? []).map((v) => v.product_id)),
   ];
+  const productTable = supabase.from("products");
+  const productQuery = giftPackingUnitPrice === null
+    ? productTable.select(baseProductColumns)
+    : productTable.select(`${baseProductColumns}, gift_packing_eligible`);
   const [{ data: products, error: productError }, { data: images }] =
     productIds.length > 0
       ? await Promise.all([
-          supabase
-            .from("products")
-            .select("id, name, slug, category_id, type, status, requires_expiry, gift_packing_eligible")
-            .in("id", productIds)
-            .eq("status", "published"),
+          productQuery.in("id", productIds).eq("status", "published"),
           supabase
             .from("product_images")
             .select("product_id, variant_id, secure_url")
@@ -260,7 +264,8 @@ async function evaluateCart(
       continue;
     }
 
-    const giftPackingEligible = product.gift_packing_eligible === true;
+    const giftPackingEligible =
+      "gift_packing_eligible" in product && product.gift_packing_eligible === true;
     if (item.giftPackQuantity && !giftPackingEligible) {
       issues.push(`Gift packing is unavailable for ${product.name} (${variant.name}).`);
     }
@@ -399,8 +404,8 @@ async function evaluateCart(
   });
 
   const packCount = lineDetails.reduce((sum, line) => sum + line.giftPackQuantity, 0);
-  const unitPrice = store.gift_packing_free ? 0 : store.gift_packing_fee;
-  const giftPacking = { unitPrice, packCount, charge: packCount ? packCount * unitPrice : 0 };
+  const unitPrice = giftPackingUnitPrice ?? 0;
+  const giftPacking = { unitPrice, packCount, charge: packCount * unitPrice };
   const grandTotal = pricing.finalSubtotal + delivery.deliveryCharge + giftPacking.charge;
   const quoteFingerprint = createHash("sha256").update(JSON.stringify({
     fulfillment: input.fulfillment,

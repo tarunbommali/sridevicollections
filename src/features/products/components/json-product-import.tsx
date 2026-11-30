@@ -23,6 +23,7 @@ interface JsonPreviewState extends JsonImportPreviewResult {
 
 const STATUS_LABELS: Record<JsonImportStatus, string> = {
   new: "New",
+  sku_match: "SKU match",
   possible_duplicate: "Possible duplicate",
   invalid: "Invalid",
 };
@@ -153,13 +154,16 @@ export function JsonProductImport({
         item.resolution !== "skip" &&
         (item.resolution !== "update_existing" || Boolean(item.targetProductId)),
     ) ?? [];
+  const needsTargetVariant = actionableItems.some((item) =>
+    item.importStatus === "sku_match" && item.resolution === "update_existing" && !item.targetVariantId
+  );
 
   const createCount = actionableItems.filter((i) => i.resolution === "create_new").length;
   const updateCount = actionableItems.filter((i) => i.resolution === "update_existing").length;
   const skipCount = (preview?.items.length ?? 0) - actionableItems.length;
 
   async function handleConfirmCommit() {
-    if (!preview || busy === "commit" || actionableItems.length === 0) return;
+    if (!preview || busy === "commit" || actionableItems.length === 0 || needsTargetVariant) return;
     confirmDialogRef.current?.close();
     updateBusy("commit");
     setLocalError(null);
@@ -170,6 +174,7 @@ export function JsonProductImport({
         .filter((item) => item.importStatus !== "invalid")
         .map((item) => ({
           index: item.index,
+          ...(item.sku ? { sku: item.sku } : {}),
           name: item.name,
           description: item.description,
           ...(item.category ? { category: item.category } : {}),
@@ -357,7 +362,7 @@ export function JsonProductImport({
 
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-xs text-muted-foreground">
-            Supports one or multiple products in an array. All new products are imported as drafts with automatic SKUs.
+            Include the existing product’s <code>sku</code> to update it. New products get an automatic SKU and are saved as drafts.
           </p>
           <Button
             type="button"
@@ -430,6 +435,7 @@ export function JsonProductImport({
               [
                 { id: "all", label: "All", count: preview.counts.total },
                 { id: "new", label: "New", count: preview.counts.new },
+                { id: "sku_match", label: "SKU matches", count: preview.counts.matchedSku },
                 {
                   id: "possible_duplicate",
                   label: "Possible duplicate",
@@ -480,7 +486,7 @@ export function JsonProductImport({
                     Selling price
                   </th>
                   <th className="w-[120px] min-w-[120px] bg-secondary px-3 py-2.5">Category</th>
-                  <th className="min-w-[260px] bg-secondary px-3 py-2.5">Duplicate review</th>
+                  <th className="min-w-[260px] bg-secondary px-3 py-2.5">Import action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
@@ -504,7 +510,7 @@ export function JsonProductImport({
                             ? "SKU assigned on import"
                             : item.resolution === "update_existing" && selectedTarget
                               ? `Updates ${selectedTarget.sku}`
-                              : `Row ${item.index}`}
+                              : item.sku ?? `Row ${item.index}`}
                         </p>
                       </td>
                       <td className={cn("w-[165px] min-w-[165px] px-3 py-2.5 md:sticky md:left-[220px] md:z-10 md:border-r md:border-border", stickyBg)}>
@@ -512,6 +518,7 @@ export function JsonProductImport({
                           className={cn(
                             "inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium",
                             item.importStatus === "new" && "bg-emerald-100 text-emerald-800",
+                            item.importStatus === "sku_match" && "bg-accent text-primary",
                             item.importStatus === "possible_duplicate" && "bg-amber-100 text-amber-800",
                             item.importStatus === "invalid" && "bg-destructive/15 text-destructive",
                           )}
@@ -544,7 +551,7 @@ export function JsonProductImport({
                             : "Unassigned")}
                       </td>
                       <td className="min-w-[260px] px-3 py-2.5 text-xs">
-                        {item.importStatus === "possible_duplicate" ? (
+                        {item.importStatus === "possible_duplicate" || item.importStatus === "sku_match" ? (
                           <div className="space-y-1.5">
                             {item.matches.length > 0 && (
                               <p className="text-muted-foreground">
@@ -560,7 +567,7 @@ export function JsonProductImport({
                               </p>
                             )}
                             <select
-                              aria-label={`Duplicate resolution for ${item.name}`}
+                              aria-label={`${item.importStatus === "sku_match" ? "Import action" : "Duplicate resolution"} for ${item.name}`}
                               value={item.resolution}
                               onChange={(e) =>
                                 updateItemResolution(item.index, {
@@ -575,12 +582,12 @@ export function JsonProductImport({
                                   Update selected existing product
                                 </option>
                               )}
-                              <option value="create_new">Create as a new draft</option>
+                              {item.importStatus !== "sku_match" && <option value="create_new">Create as a new draft</option>}
                             </select>
 
                             {item.resolution === "update_existing" && (
                               <div className="space-y-1">
-                                <select
+                                {item.importStatus !== "sku_match" && <select
                                   aria-label={`Target product for ${item.name}`}
                                   value={item.targetProductId ?? ""}
                                   onChange={(e) => {
@@ -604,7 +611,7 @@ export function JsonProductImport({
                                         {m.name} ({m.sku})
                                       </option>
                                     ))}
-                                </select>
+                                </select>}
                                 {selectedTarget && selectedTarget.variants.length > 1 && (
                                   <select
                                     aria-label={`Target variant for ${item.name}`}
@@ -651,7 +658,9 @@ export function JsonProductImport({
 
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3">
             <p className="text-xs text-muted-foreground">
-              {actionableItems.length === 0
+              {needsTargetVariant
+                ? "Choose a target variant for each SKU update."
+                : actionableItems.length === 0
                 ? "No actionable products selected to import."
                 : `${createCount} new drafts · ${updateCount} updates · ${skipCount} skipped`}
             </p>
@@ -669,6 +678,7 @@ export function JsonProductImport({
                 type="button"
                 disabled={
                   busy === "commit" ||
+                  needsTargetVariant ||
                   preview.counts.invalid > 0 ||
                   actionableItems.length === 0
                 }

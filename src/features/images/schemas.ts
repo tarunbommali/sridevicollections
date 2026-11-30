@@ -13,7 +13,9 @@ export const ALLOWED_MIME_TYPES = [
 
 export const createUploadSignatureSchema = z.object({
   productId: z.string().uuid().optional(),
-  purpose: z.enum(["product_image", "payment_qr"]).default("product_image"),
+  purpose: z.enum(["product_image", "payment_qr", "media_asset"]).default("product_image"),
+  originalFilename: z.string().min(1).max(255).regex(/^[^/\\\u0000-\u001f\u007f]+$/u).optional(),
+  sourceHash: z.string().regex(/^[a-f0-9]{64}$/).optional(),
   mimeType: z.enum(ALLOWED_MIME_TYPES, {
     message: "Only JPEG, PNG, and WebP images are allowed. SVG is rejected.",
   }),

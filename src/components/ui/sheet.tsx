@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils";
 interface SheetProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  side?: "right" | "bottom" | "responsive";
+  side?: "right" | "bottom" | "responsive" | "panel";
   labelledBy?: string;
   describedBy?: string;
   closeLabel?: string;
@@ -95,11 +95,12 @@ export function Sheet({
       className={
         side === "responsive"
           ? `${bottom} md:inset-0 md:m-auto md:w-[min(32rem,calc(100%_-_2rem))] md:rounded-xl md:border`
+          : side === "panel" ? `${bottom} md:inset-y-0 md:right-0 md:left-auto md:h-dvh md:max-h-dvh md:w-[min(30rem,90vw)] md:rounded-none md:border-t-0 md:border-l`
           : side === "bottom" ? bottom
           : "fixed inset-y-0 right-0 left-auto m-0 h-dvh max-h-dvh w-[min(22rem,90vw)] max-w-none overflow-hidden border-l border-border bg-card p-0 text-foreground shadow-xl backdrop:bg-overlay/35"
       }
     >
-      <div className={side === "responsive" ? "relative flex max-h-[88dvh] flex-col" : "relative flex h-full flex-col"}>
+      <div className={side === "right" ? "relative flex h-full flex-col" : `relative flex max-h-[88dvh] flex-col ${side === "panel" ? "md:h-full md:max-h-none" : ""}`}>
         <button
           type="button"
           onClick={() => onOpenChange(false)}
@@ -136,9 +137,9 @@ export function SheetHeader({
   children: ReactNode;
 }) {
   return (
-    <div className={`border-b border-border pb-3 pr-10 ${className}`}>
+    <header className={cn("border-b border-border pb-3 pr-10", className)}>
       {children}
-    </div>
+    </header>
   );
 }
 

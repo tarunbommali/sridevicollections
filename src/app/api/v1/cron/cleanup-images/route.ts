@@ -4,6 +4,7 @@ import { apiError, apiSuccess } from "@/lib/api/response";
 import { handleAdminApiError } from "@/lib/api/route-handler";
 import { NO_STORE_HEADERS } from "@/features/auth/service";
 import { runImageCleanupBatch } from "@/features/images/service";
+import { syncManagedImageFolders } from "@/features/images/folder-service";
 
 function isAuthorizedCronHeader(header: string | null, secret: string | undefined): boolean {
   if (!header || !secret) return false;
@@ -26,8 +27,8 @@ export async function POST(request: Request) {
   }
 
   try {
-    const result = await runImageCleanupBatch();
-    return apiSuccess(result, 200, NO_STORE_HEADERS);
+    const [cleanup, folderSync] = await Promise.all([runImageCleanupBatch(), syncManagedImageFolders()]);
+    return apiSuccess({ ...cleanup, folderSync }, 200, NO_STORE_HEADERS);
   } catch (error) {
     return handleAdminApiError(error);
   }

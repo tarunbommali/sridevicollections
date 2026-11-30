@@ -30,6 +30,8 @@ export async function POST(request: Request) {
       adminId: auth.profile.id,
       productId: parsed.data.productId,
       purpose: parsed.data.purpose,
+      originalFilename: parsed.data.originalFilename,
+      sourceHash: parsed.data.sourceHash,
       replaceImageId: parsed.data.replaceImageId,
     });
     return apiSuccess(session, 201, NO_STORE_HEADERS);

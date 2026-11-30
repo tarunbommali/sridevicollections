@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { ImageOff } from "lucide-react";
+import { cloudinaryScaledImage } from "@/lib/cloudinary/delivery";
 
 export function CatalogueImage({ src, alt, className, fallback, loading, sizes }: {
   src: string;
@@ -19,10 +20,9 @@ export function CatalogueImage({ src, alt, className, fallback, loading, sizes }
     </div>
   ) : null;
 
-  const upload = /^(https:\/\/res\.cloudinary\.com\/[^/]+\/image\/upload\/)(v\d+\/.+)$/.exec(src);
-  const srcSet = sizes && upload && !useOriginal
+  const srcSet = sizes && cloudinaryScaledImage(src, 240) !== src && !useOriginal
     ? [240, 360, 540, 720, 1080, 1440].map((width) =>
-      `${upload[1]}c_scale,w_${width}/f_auto/q_auto/${upload[2]} ${width}w`,
+      `${cloudinaryScaledImage(src, width)} ${width}w`,
     ).join(", ")
     : undefined;
 

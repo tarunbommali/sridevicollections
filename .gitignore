@@ -15,6 +15,9 @@
 /test-results/
 /playwright-report/
 
+# extracted local product photos
+/local-product-photos/
+
 # next.js
 /.next/
 /out/

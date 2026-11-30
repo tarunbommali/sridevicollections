@@ -723,4 +723,12 @@ test("guest API calls to admin endpoints return 401 (T01 / T26)", async ({
 
   const qrRes = await request.get("/api/v1/admin/settings/payment-qr");
   expect(qrRes.status()).toBe(401);
+
+  const [galleryList, galleryRename, galleryDownload, folderPreview] = await Promise.all([
+    request.get("/api/v1/admin/gallery"),
+    request.post("/api/v1/admin/gallery", { data: { action: "rename", names: [] } }),
+    request.get("/api/v1/admin/gallery/22222222-2222-4222-8222-222222222222/download"),
+    request.get("/api/v1/admin/gallery/folder-preview?verify=1"),
+  ]);
+  expect([galleryList.status(), galleryRename.status(), galleryDownload.status(), folderPreview.status()]).toEqual([401, 401, 401, 401]);
 });

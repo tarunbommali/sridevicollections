@@ -1,13 +1,16 @@
 "use client";
 
 import Link from "next/link";
+import Image from "next/image";
 import dynamic from "next/dynamic";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useGalleryUploadLinkedRevision } from "@/features/images/components/gallery-uploads-provider";
 import {
   ChevronDown,
   ChevronRight,
   Columns3,
   Download,
+  ImageIcon,
   MoreVertical,
   Package,
   Plus,
@@ -26,18 +29,21 @@ import type { CategoryRow } from "@/features/categories/service";
 import type { ProductWithVariants, VariantRow } from "@/features/products/service";
 import type { ProductStatusAction } from "@/features/products/schemas";
 import { cn } from "@/lib/utils";
+import { cloudinaryScaledImage } from "@/lib/cloudinary/delivery";
 
 const ProductImport = dynamic(() => import("./product-import").then((module) => module.ProductImport), {
   loading: () => <p role="status" className="text-sm text-muted-foreground">Loading import tools…</p>,
 });
+const ProductGallery = dynamic(() => import("@/features/images/components/product-gallery").then((module) => module.ProductGallery));
 
 interface ProductListProps {
   initialProducts: ProductWithVariants[];
   initialTotal?: number;
   serverPaginated?: boolean;
-  initialTab?: "products" | "import";
+  initialTab?: "products" | "import" | "gallery";
   categories: CategoryRow[];
   initialGoogleSheet?: { url: string | null; lastFetchedAt: string | null };
+  galleryTarget?: { id: string; name: string };
 }
 
 type OptionalProductColumn =
@@ -134,8 +140,9 @@ export function ProductList({
   initialTab = "products",
   categories,
   initialGoogleSheet,
+  galleryTarget,
 }: ProductListProps) {
-  const [activeTab, setActiveTab] = useState<"products" | "import">(initialTab);
+  const [activeTab, setActiveTab] = useState<"products" | "import" | "gallery">(initialTab);
   const [importBusy, setImportBusy] = useState(false);
   const [downloadOpen, setDownloadOpen] = useState(false);
   const [downloading, setDownloading] = useState(false);
@@ -278,6 +285,15 @@ export function ProductList({
     }
     throw new Error("Could not refresh products.");
   }
+
+  const linkedUploadRevision = useGalleryUploadLinkedRevision();
+  const lastLinkedUploadRevision = useRef(linkedUploadRevision);
+  const refreshAfterUpload = useEffectEvent(() => { void refreshProducts().catch(() => {}); });
+  useEffect(() => {
+    if (linkedUploadRevision === lastLinkedUploadRevision.current) return;
+    lastLinkedUploadRevision.current = linkedUploadRevision;
+    refreshAfterUpload();
+  }, [linkedUploadRevision]);
 
   async function handleDownloadExcel() {
     if (downloading) return;
@@ -518,11 +534,11 @@ export function ProductList({
       <div className="md:hidden">
         <Breadcrumb
           items={
-            activeTab === "import"
+            activeTab !== "products"
               ? [
                   { label: "Home", href: "/admin" },
                   { label: "Products", href: "/admin/products" },
-                  { label: "Import" },
+                  { label: activeTab === "gallery" ? "Product Gallery" : "Import" },
                 ]
               : [
                   { label: "Home", href: "/admin" },
@@ -534,7 +550,7 @@ export function ProductList({
       <ProductErrorToast error={error} onDismiss={() => setError(null)} />
 
       {/* Products / Import workflow tabs */}
-      <div role="tablist" aria-label="Products sections" className="flex gap-2 border-b border-border">
+      <div role="tablist" aria-label="Products sections" className="flex flex-wrap gap-2 border-b border-border">
         <button
           type="button"
           role="tab"
@@ -566,6 +582,12 @@ export function ProductList({
         >
           <Upload aria-hidden="true" className="size-4" />
           Import
+        </button>
+        <button type="button" role="tab" aria-selected={activeTab === "gallery"} disabled={importBusy}
+          onClick={() => setActiveTab("gallery")}
+          className={cn("inline-flex min-h-11 items-center border-b-2 px-3 text-sm font-medium transition-colors disabled:opacity-50",
+            activeTab === "gallery" ? "border-primary text-primary" : "border-transparent text-muted-foreground hover:text-foreground")}>
+          Product Gallery
         </button>
       </div>
 
@@ -888,7 +910,8 @@ export function ProductList({
           ) : null}
 
           {/* Spreadsheet-style Products table on desktop, compact list on mobile */}
-          <div className="overflow-hidden rounded-xl border border-border bg-card md:admin-table-scroll md:min-h-0 md:max-h-[min(62dvh,36rem)] md:flex-1">
+          <div role="region" aria-label="Product table" tabIndex={0}
+            className="min-w-0 rounded-xl border border-border bg-card max-md:overflow-hidden md:admin-table-scroll md:max-h-[min(62dvh,36rem)] md:overflow-auto">
             <table className="block w-full border-collapse text-left text-sm md:table md:min-w-max">
               <thead className="sr-only border-b border-border bg-secondary text-xs font-semibold text-foreground md:not-sr-only md:sticky md:top-0 md:z-20 md:table-header-group">
                 <tr>
@@ -950,17 +973,25 @@ export function ProductList({
                           />
                         </td>
                         <td className="min-w-0 flex-1 bg-card md:sticky md:left-11 md:z-10 md:w-[230px] md:min-w-[230px] md:px-3 md:py-2">
-                          <Link
-                            href={`/admin/products/${product.id}/edit`}
-                            className="block truncate font-medium text-foreground hover:text-primary"
-                            title={product.name}
-                          >
-                            {product.name}
-                          </Link>
-                          <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
-                            <span className="font-mono text-xs text-muted-foreground">
-                              {product.sku}
-                            </span>
+                          <div className="flex min-w-0 items-center gap-2">
+                            <Link href={`/admin/products/${product.id}/edit#product-images`}
+                              aria-label={`Open photos for ${product.name}`}
+                              className="grid size-10 shrink-0 place-items-center overflow-hidden rounded-md border bg-muted/40 text-muted-foreground">
+                              {product.cover_images?.[0]?.secure_url ? (
+                                <Image src={cloudinaryScaledImage(product.cover_images[0].secure_url, 96)} alt="" width={40} height={40} unoptimized className="size-full object-contain"
+                                  onError={(event) => {
+                                    const original = product.cover_images?.[0]?.secure_url;
+                                    if (original && event.currentTarget.src !== original) event.currentTarget.src = original;
+                                  }} />
+                              ) : <ImageIcon aria-hidden="true" className="size-4" />}
+                            </Link>
+                            <div className="min-w-0">
+                              <Link href={`/admin/products/${product.id}/edit`}
+                                className="block truncate font-medium text-foreground hover:text-primary" title={product.name}>
+                                {product.name}
+                              </Link>
+                              <span className="block truncate font-mono text-xs text-muted-foreground">{product.sku}</span>
+                            </div>
                           </div>
                         </td>
                         <td className="shrink-0 bg-card md:sticky md:left-[274px] md:z-10 md:w-[88px] md:min-w-[88px] md:border-r md:border-border md:px-2 md:py-2">
@@ -1073,7 +1104,7 @@ export function ProductList({
             }}
           />
         </div>
-      ) : (
+      ) : activeTab === "import" ? (
         <ProductImport
           embedded
           categoryNames={categories.map(({ name }) => name)}
@@ -1083,7 +1114,9 @@ export function ProductList({
           onViewProducts={() => setActiveTab("products")}
           initialGoogleSheet={initialGoogleSheet}
         />
-      )}
+      ) : null}
+
+      {activeTab === "gallery" && <ProductGallery categories={categories} linkToProduct={galleryTarget} onChanged={refreshProducts} onBusyChange={setImportBusy} />}
 
       {mergeSource && (
         <ProductMergeDialog

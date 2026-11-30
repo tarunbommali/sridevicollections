@@ -42,7 +42,13 @@ export function getCloudinaryConfig() {
     cloudName: env.CLOUDINARY_CLOUD_NAME,
     apiKey: env.CLOUDINARY_API_KEY,
     apiSecret: env.CLOUDINARY_API_SECRET,
+    assetRoot: cloudinaryAssetRoot(env.CLOUDINARY_ASSET_ENV),
   };
+}
+
+export function cloudinaryAssetRoot(environment = parseServerEnv().CLOUDINARY_ASSET_ENV ??
+  (process.env.VERCEL_ENV === "preview" ? "staging" : process.env.NODE_ENV === "development" ? "development" : undefined)) {
+  return `sridevi-collections${environment ? `/${environment}` : ""}`;
 }
 
 interface VerifiedCloudinaryAsset {
@@ -53,6 +59,63 @@ interface VerifiedCloudinaryAsset {
   width: number;
   height: number;
   bytes: number;
+  assetFolder?: string;
+  displayName?: string;
+}
+
+function cloudinaryAuthorization(config: Pick<ReturnType<typeof getCloudinaryConfig>, "apiKey" | "apiSecret">) {
+  return { Authorization: `Basic ${Buffer.from(`${config.apiKey}:${config.apiSecret}`).toString("base64")}` };
+}
+
+const verifiedFolderModes = new Map<string, number>();
+
+export async function requireDynamicCloudinaryFolders(config = getCloudinaryConfig()) {
+  if ((verifiedFolderModes.get(config.cloudName) ?? 0) > Date.now()) return;
+  const response = await fetch(`https://api.cloudinary.com/v1_1/${config.cloudName}/config?settings=true`, {
+    headers: cloudinaryAuthorization(config), cache: "no-store", signal: AbortSignal.timeout(10_000),
+  }).catch(() => null);
+  if (!response?.ok) throw new AppError("UPSTREAM_ERROR", "Cloudinary folder mode could not be verified.", 502);
+  const configData = await response.json() as { folder_mode?: string; settings?: { folder_mode?: string } };
+  if ((configData.settings?.folder_mode ?? configData.folder_mode) !== "dynamic") {
+    throw new AppError("CONFIG_ERROR", "Cloudinary Dynamic Folder Mode is required for new uploads.", 502);
+  }
+  verifiedFolderModes.set(config.cloudName, Date.now() + 60 * 60 * 1000);
+}
+
+export function productAssetFolder(root: string, categorySlug?: string | null) {
+  return `${root}/products/${categorySlug && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(categorySlug) ? categorySlug : "unassigned"}`;
+}
+
+export function cloudinaryUploadFields(folder: string, displayName?: string, delivery: "upload" | "authenticated" = "upload") {
+  return {
+    public_id: `slc_img_${crypto.randomUUID().replaceAll("-", "")}`,
+    timestamp: Math.floor(Date.now() / 1000),
+    asset_folder: folder,
+    use_asset_folder_as_public_id_prefix: "false",
+    overwrite: "false",
+    allowed_formats: ALLOWED_IMAGE_FORMATS.join(","),
+    ...(displayName ? { display_name: displayName.slice(0, 255) } : {}),
+    ...(delivery === "authenticated" ? { type: "authenticated" } : {}),
+  };
+}
+
+export async function updateCloudinaryAssetMetadata(input: {
+  assetId: string; publicId: string; assetFolder: string; displayName: string;
+}) {
+  const config = getCloudinaryConfig();
+  await requireDynamicCloudinaryFolders(config);
+  const res = await fetch(`https://api.cloudinary.com/v1_1/${config.cloudName}/resources/${encodeURIComponent(input.assetId)}`, {
+    method: "PUT",
+    headers: cloudinaryAuthorization(config),
+    body: new URLSearchParams({ asset_folder: input.assetFolder, display_name: input.displayName }),
+    signal: AbortSignal.timeout(15_000),
+  });
+  if (!res.ok) throw new AppError("UPSTREAM_ERROR", `Cloudinary metadata update failed with HTTP ${res.status}.`, 502);
+  const asset = await res.json() as { asset_id?: string; public_id?: string; asset_folder?: string; display_name?: string };
+  if (asset.asset_id !== input.assetId || asset.public_id !== input.publicId ||
+      asset.asset_folder !== input.assetFolder || asset.display_name !== input.displayName) {
+    throw new AppError("UPSTREAM_ERROR", "Cloudinary did not confirm the expected image metadata.", 502);
+  }
 }
 
 /**
@@ -74,6 +137,7 @@ export async function verifyCloudinaryAsset(
     {
       headers: { Authorization: `Basic ${auth}` },
       cache: "no-store",
+      signal: AbortSignal.timeout(10_000),
     },
   );
 
@@ -93,6 +157,8 @@ export async function verifyCloudinaryAsset(
     width: number;
     height: number;
     bytes: number;
+    asset_folder?: string;
+    display_name?: string;
   };
 
   return {
@@ -103,6 +169,8 @@ export async function verifyCloudinaryAsset(
     width: data.width,
     height: data.height,
     bytes: data.bytes,
+    assetFolder: data.asset_folder,
+    displayName: data.display_name,
   };
 }
 

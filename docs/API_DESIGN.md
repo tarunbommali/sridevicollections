@@ -2,6 +2,8 @@
 
 Routes are under `/api/v1`. JSON responses use `{ success: true, data }` or `{ success: false, error: { code, message } }`. File downloads use their own content types. Protected admin routes verify both the authenticated user and active admin membership. Responses that contain admin or checkout data use `no-store`.
 
+`POST /api/v1/admin/import/json` accepts optional `sku` on product rows. A preview with an existing product SKU selects an update even when the name differs. Commit rechecks the SKU and selected active variant. Omit `sku` for new products.
+
 ## Route inventory
 
 | Method | Path relative to `/api/v1` |
@@ -16,6 +18,9 @@ Routes are under `/api/v1`. JSON responses use `{ success: true, data }` or `{ s
 | PATCH, DELETE | `/admin/variants/:id`, `/admin/categories/:id`, `/admin/discounts/:id`, `/admin/coupons/:id`, `/admin/delivery-areas/:id`, `/admin/revenue/:id`, `/admin/comparisons/:id`, `/admin/images/:id` |
 | GET, PUT | `/admin/combos/:id/components` |
 | GET, POST | `/admin/products/:id/comparisons`, `/admin/products/:id/images` |
+| GET, POST | `/admin/gallery` |
+| GET | `/admin/gallery/:id/download` |
+| GET | `/admin/gallery/folder-preview` |
 | GET, POST, DELETE | `/admin/settings/payment-qr` |
 | GET | `/admin/import/template`, `/admin/export/products`, `/admin/export/stock-movements` |
 | POST | `/admin/import/preview`, `/admin/import/commit`, `/admin/import/batch`, `/admin/import/google-sheets` |
@@ -24,6 +29,10 @@ Routes are under `/api/v1`. JSON responses use `{ success: true, data }` or `{ s
 
 ## Catalogue and announcements
 
+- Paginated `GET /admin/products` accepts `galleryCounts=1` to include `gallery_images` as an array of image IDs for each product. Bulk photo assignment uses this to show remaining slots and rechecks the destination gallery before upload.
+- `GET /admin/gallery` supports `search`, `status` (`all`, `linked`, `unassigned`), `categoryId`, `productId`, and `page`. Use `POST /admin/gallery` for rename, link, reassign, unlink, delete, and standalone signed-upload registration. Rename accepts image IDs and base names, appending the stored original extension. Deletion requires `confirmed: true` and an unlinked asset.
+- `GET /admin/gallery/folder-preview` returns a paginated read-only plan for legacy product assets. Set `verify=1` to check the actual Cloudinary folders and current delivery URLs for that page.
+- `POST /admin/images/signature` returns `uploadFields`. Send every field unchanged with the upload signature so the signed folder, overwrite protection, and private delivery type are preserved.
 - Catalogue parameters are `search`, `category`, `minPrice`, `maxPrice`, `inStock`, `featured`, `bestDeal`, `onSale`, `sort`, `page` and `limit`. Sort values are `featured`, `price_asc`, `price_desc`, `newest` and `discount`. Price bounds use the default variant’s effective selling price. `onSale=true` requires a displayed saving, and `sort=discount` orders by displayed discount percentage. Sold-out products remain last. Page defaults to 1 and limit to 20, with a maximum of 50.
 - `PATCH /admin/categories/:id` changes only the supplied fields. Set `imageUrl` to a public HTTPS Cloudinary image delivery URL to use a custom thumbnail, or `null` to clear it and restore automatic storefront imagery.
 - For a file upload, the same PATCH accepts `multipart/form-data` with a JSON string in `fields` and one JPEG, PNG or WebP file in `thumbnail` up to 1 MiB after compression. Omit `imageUrl` when uploading a file. The server signs the Cloudinary upload and stores the returned thumbnail on the category.

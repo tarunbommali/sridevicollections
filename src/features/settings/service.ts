@@ -164,7 +164,7 @@ export async function replacePaymentQr(
   const supabase = await createClient();
   const { data: session, error } = await supabase
     .from("image_upload_sessions")
-    .select("expected_public_id, status, expires_at")
+    .select("*")
     .eq("id", params.sessionId)
     .eq("admin_id", adminId)
     .eq("purpose", "payment_qr")
@@ -179,6 +179,9 @@ export async function replacePaymentQr(
   const asset = await verifyCloudinaryAsset(params.publicId, "authenticated");
   if (asset.publicId !== params.publicId || asset.assetId !== params.assetId) {
     throw new AppError("VALIDATION_ERROR", "The uploaded QR image does not match this session.", 400);
+  }
+  if (session.status === "pending" && session.expected_asset_folder && asset.assetFolder !== session.expected_asset_folder) {
+    throw new AppError("VALIDATION_ERROR", "QR image folder does not match the signed session.", 400);
   }
   validateVerifiedImageAsset(asset);
   return savePaymentQr(supabase, params.sessionId, asset.publicId, asset.assetId);

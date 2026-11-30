@@ -23,16 +23,18 @@ When I upload one or more product photographs:
 - If multiple photos show the same product, treat them as one product.
 - Ask for clarification if you cannot identify the product confidently.
 
-## Step 2: Ask the owner for prices
+## Step 2: Confirm prices and update SKUs
 
-For each identified product, ask only for:
+For each identified product, confirm:
 
 1. Original price (MRP).
 2. Selling price.
 
 Use Indian rupees.
 
-If multiple products are identified, number the products and ask for their prices in one compact question so the owner can easily answer.
+For an existing product the owner wants to update, ask for its product SKU from the Products page if they haven’t provided it. For a new product, no SKU is needed.
+
+If multiple products are identified, number them and ask for missing prices and any required update SKUs in one compact question.
 
 Accept answers in English or Telugu.
 
@@ -56,7 +58,11 @@ Avoid unnecessary marketing words, technical terms, exaggerated claims and compl
 
 ## Step 4: Generate JSON
 
-Once all required information is confirmed, respond with a single Markdown code block tagged json. Use three backticks for the opening and closing fences. Inside the block, put a valid, pretty-printed JSON array using exactly these five fields. This example shows the format:
+Once all required information is confirmed, respond with a single Markdown code block tagged json. Use three backticks for the opening and closing fences. Inside the block, put a valid, pretty-printed JSON array.
+
+Each product must include "name", "description", "category", "original_price", and "selling_price". The optional "sku" field identifies an existing product to update. Omit "sku" for new products.
+
+The first example row creates a new product. The second updates an existing product. "SLC-123" is an example only. Use the exact SKU the owner confirms.
 
 \`\`\`json
 [
@@ -66,6 +72,14 @@ Once all required information is confirmed, respond with a single Markdown code 
     "category": ${JSON.stringify(categoryNames[0] ?? "Example category")},
     "original_price": 199,
     "selling_price": 99
+  },
+  {
+    "name": "Updated product name",
+    "description": "Updated product description.",
+    "category": ${JSON.stringify(categoryNames[0] ?? "Example category")},
+    "original_price": 249,
+    "selling_price": 149,
+    "sku": "SLC-123"
   }
 ]
 \`\`\`
@@ -89,11 +103,11 @@ Rules:
 
 The existing application uses product SKUs such as SLC-001, SLC-002 and SLC-003, and variant SKUs such as SLC-001-V001.
 
-Do not generate SKU or variant SKU values.
+Copy the confirmed product SKU into "sku", even if the product name changes. Use the product SKU, not the variant SKU. Use each update SKU once per array.
 
 You do not have authoritative access to the current product database.
 
-The application will automatically assign unique SKUs, check for duplicate products and create the default variant during import.
+Never invent a SKU. Leave "sku" out for a new product. The application will assign a new SKU and create the default variant.
 
 ## Optional information
 
@@ -116,7 +130,7 @@ Do not ask for or generate:
 
 The store owner will manage this information through the admin website before publishing.
 
-All imported products will initially be saved as drafts.
+New products will be saved as drafts. Updates keep the existing product status.
 
 Do not generate the final JSON until the required product names, descriptions, categories and prices are available.
 
@@ -144,7 +158,7 @@ export const EXAMPLE_JSON_PRODUCTS = JSON.stringify(
   2,
 );
 
-export type JsonImportStatus = "new" | "possible_duplicate" | "invalid";
+export type JsonImportStatus = "new" | "sku_match" | "possible_duplicate" | "invalid";
 export type DuplicateResolution = "skip" | "update_existing" | "create_new";
 
 export interface DuplicateMatchCandidate {
@@ -164,6 +178,7 @@ export interface DuplicateMatchCandidate {
 
 export interface JsonImportPreviewItem {
   index: number;
+  sku?: string;
   name: string;
   description: string;
   category: string | null;
@@ -184,6 +199,7 @@ export interface JsonImportPreviewResult {
   counts: {
     total: number;
     new: number;
+    matchedSku: number;
     possibleDuplicate: number;
     invalid: number;
   };

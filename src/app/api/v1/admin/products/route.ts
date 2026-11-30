@@ -48,6 +48,7 @@ export async function GET(request: Request) {
         status: parsedStatus?.data,
         page: pageParam ? Number(pageParam) || 1 : 1,
         pageSize: pageSizeParam ? Number(pageSizeParam) || 25 : 25,
+        includeGalleryCount: searchParams.get("galleryCounts") === "1",
       });
       return apiSuccess(result, 200, NO_STORE_HEADERS);
     }

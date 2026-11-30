@@ -10,6 +10,8 @@ An English and Telugu storefront for Sridevi Collections in Govindapuram, Srikak
 - Browser-local cart and send confirmation. Product cards show a checked cart icon and product details offer Go to Cart when the selected variant is in the cart. The server revalidates prices, stock, coupons and delivery when preparing the WhatsApp draft. Inventory changes are handled by admins.
 - Admin tools for products, category thumbnails, stock, promotions, coupons, delivery zones, private payment QR, spreadsheet imports and exports, and revenue. Products can preview an uploaded CSV or XLSX or fetch a saved Google Sheet before confirming an import.
 
+- Admin Products includes spreadsheet and JSON imports and a Product Gallery for uploading and linking photos. See [image management](docs/IMAGE_MANAGEMENT.md).
+
 The repository contains the implemented application. Release readiness depends on the configured environment, verified stock, current store details and owner acceptance. See the [deployment runbook](docs/DEPLOYMENT.md) for recorded rollout history and release steps.
 
 ## Stack

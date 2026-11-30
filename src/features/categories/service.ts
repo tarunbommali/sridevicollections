@@ -70,10 +70,10 @@ export async function updateAdminCategory(
   }
   if (thumbnail) {
     const { data: category, error } = await supabase
-      .from("categories").select("id").eq("id", id).maybeSingle();
+      .from("categories").select("slug").eq("id", id).maybeSingle();
     if (error) throw new AppError("DB_ERROR", "Failed to check the category.", 500);
     if (!category) throw new AppError("NOT_FOUND", "Category not found.", 404);
-    const uploaded = await uploadCategoryThumbnail(id, thumbnail);
+    const uploaded = await uploadCategoryThumbnail(patch.slug ?? category.slug, thumbnail);
     patch.image_url = uploaded.imageUrl;
     patch.image_public_id = uploaded.publicId;
   }

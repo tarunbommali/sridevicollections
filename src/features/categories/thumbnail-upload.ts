@@ -1,7 +1,8 @@
 import {
-  ALLOWED_IMAGE_FORMATS,
   MAX_PROCESSED_IMAGE_BYTES,
+  cloudinaryUploadFields,
   getCloudinaryConfig,
+  requireDynamicCloudinaryFolders,
   signCloudinaryParams,
 } from "@/lib/cloudinary/server";
 import { AppError } from "@/lib/errors/app-error";
@@ -9,7 +10,7 @@ import { categoryThumbnailUrlSchema } from "./schemas";
 import { validateVerifiedImageAsset } from "@/features/images/service";
 import { ALLOWED_MIME_TYPES } from "@/features/images/schemas";
 
-export async function uploadCategoryThumbnail(categoryId: string, file: File) {
+export async function uploadCategoryThumbnail(categorySlug: string, file: File) {
   if (!(ALLOWED_MIME_TYPES as readonly string[]).includes(file.type)) {
     throw new AppError("INVALID_IMAGE_FORMAT", "Choose a JPEG, PNG, or WebP thumbnail.", 400);
   }
@@ -17,13 +18,10 @@ export async function uploadCategoryThumbnail(categoryId: string, file: File) {
     throw new AppError("IMAGE_TOO_LARGE", "Thumbnail must be between 1 byte and 1 MB after compression.", 400);
   }
 
-  const { cloudName, apiKey, apiSecret } = getCloudinaryConfig();
-  const params = {
-    public_id: `sridevi-ladies-corner/categories/${categoryId}/${crypto.randomUUID()}`,
-    timestamp: Math.floor(Date.now() / 1000),
-    allowed_formats: ALLOWED_IMAGE_FORMATS.join(","),
-    overwrite: "false",
-  };
+  const config = getCloudinaryConfig();
+  await requireDynamicCloudinaryFolders(config);
+  const { cloudName, apiKey, apiSecret, assetRoot } = config;
+  const params = cloudinaryUploadFields(`${assetRoot}/categories`, categorySlug);
   const form = new FormData();
   for (const [key, value] of Object.entries(params)) form.set(key, String(value));
   form.set("api_key", apiKey);
@@ -45,7 +43,7 @@ export async function uploadCategoryThumbnail(categoryId: string, file: File) {
 
   const asset = await response.json().catch(() => null);
   const url = categoryThumbnailUrlSchema.safeParse(asset?.secure_url);
-  if (asset?.public_id !== params.public_id || !url.success ||
+  if (asset?.public_id !== params.public_id || asset.asset_folder !== params.asset_folder || !url.success ||
       typeof asset.format !== "string" || !Number.isFinite(asset.bytes) ||
       !Number.isFinite(asset.width) || !Number.isFinite(asset.height)) {
     throw uploadError;

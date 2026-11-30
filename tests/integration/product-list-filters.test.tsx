@@ -27,6 +27,24 @@ function category(id: string, name: string): CategoryRow {
   };
 }
 
+it("links a saved cover and a missing-cover placeholder to their own galleries", () => {
+  const first = product({ id: "one", name: "Flower Vase", sku: "SLC-01", category_id: null, status: "draft" });
+  const second = product({ id: "two", name: "Photo Frame", sku: "SLC-02", category_id: null, status: "published" });
+  first.cover_images = [{ secure_url: "https://res.cloudinary.com/test/image/upload/v123/vase.jpg" }];
+  render(<ProductList initialProducts={[first, second]} categories={[]} />);
+  expect(within(screen.getByRole("tablist", { name: "Products sections" })).getAllByRole("tab")
+    .map((tab) => tab.textContent?.trim())).toEqual(["Products", "Import", "Product Gallery"]);
+  const region = screen.getByRole("region", { name: "Product table" });
+  expect(region).toHaveAttribute("tabindex", "0");
+  expect(region).toHaveClass("md:overflow-auto");
+  const cover = within(region).getByRole("link", { name: "Open photos for Flower Vase" });
+  expect(cover).toHaveAttribute("href", "/admin/products/one/edit#product-images");
+  expect(cover.querySelector("img")).toHaveAttribute("src", "https://res.cloudinary.com/test/image/upload/c_scale,w_96/f_auto/q_auto/v123/vase.jpg");
+  const placeholder = within(region).getByRole("link", { name: "Open photos for Photo Frame" });
+  expect(placeholder).toHaveAttribute("href", "/admin/products/two/edit#product-images");
+  expect(placeholder.querySelector("img")).toBeNull();
+});
+
 it("combines category, status and SKU search and can return to all categories", () => {
   const products = [
     product({ id: "one", name: "Flower Vase", sku: "SLC-01", category_id: "decor", status: "draft" }),

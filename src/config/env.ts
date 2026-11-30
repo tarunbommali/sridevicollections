@@ -22,6 +22,7 @@ const serverEnvSchema = publicEnvSchema.extend({
   CLOUDINARY_CLOUD_NAME: optionalNonEmptyString,
   CLOUDINARY_API_KEY: optionalNonEmptyString,
   CLOUDINARY_API_SECRET: optionalNonEmptyString,
+  CLOUDINARY_ASSET_ENV: optionalNonEmptyString.pipe(z.enum(["development", "staging"]).optional()),
   CRON_SECRET: optionalNonEmptyString,
 });
 

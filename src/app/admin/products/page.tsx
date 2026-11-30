@@ -1,6 +1,7 @@
 import { requireActiveAdmin } from "@/features/auth/service";
 import { listAdminCategories } from "@/features/categories/service";
-import { listAdminProductsPage } from "@/features/products/service";
+import { getAdminProductById, listAdminProductsPage } from "@/features/products/service";
+import { z } from "zod";
 import { getAdminStoreSettings } from "@/features/settings/service";
 import { AdminShell } from "@/components/layouts/admin-shell";
 import { AdminPageHeader } from "@/components/layouts/admin-page-header";
@@ -11,16 +12,18 @@ export const instant = false;
 export default async function AdminProductsPage({
   searchParams,
 }: {
-  searchParams?: Promise<{ tab?: string }>;
+  searchParams?: Promise<{ tab?: string; linkTo?: string }>;
 }) {
   const [{ user, profile }, params] = await Promise.all([
     requireActiveAdmin(),
-    searchParams ?? Promise.resolve({ tab: undefined }),
+    searchParams ?? Promise.resolve({ tab: undefined, linkTo: undefined }),
   ]);
-  const [productPage, categories, settings] = await Promise.all([
+  const target = params.tab === "gallery" ? z.string().uuid().safeParse(params.linkTo) : null;
+  const [productPage, categories, settings, galleryProduct] = await Promise.all([
     listAdminProductsPage({ page: 1, pageSize: 25 }),
     listAdminCategories(),
     getAdminStoreSettings().catch(() => null),
+    target?.success ? getAdminProductById(target.data).catch(() => null) : null,
   ]);
 
   return (
@@ -40,7 +43,8 @@ export default async function AdminProductsPage({
           initialProducts={productPage.products}
           initialTotal={productPage.total}
           serverPaginated
-          initialTab={params.tab === "import" ? "import" : "products"}
+          initialTab={params.tab === "gallery" ? "gallery" : params.tab === "import" ? "import" : "products"}
+          galleryTarget={galleryProduct && galleryProduct.status !== "archived" ? { id: galleryProduct.id, name: galleryProduct.name } : undefined}
           categories={categories}
           initialGoogleSheet={{
             url: settings?.google_sheets_import_url ?? null,

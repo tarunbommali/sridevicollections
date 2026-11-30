@@ -22,6 +22,8 @@ The repository supports Vercel hosting, Supabase PostgreSQL and Auth, and Cloudi
 
 Monitor image cleanup, scheduled promotions and access changes. Export inventory periodically and review stock against the physical count. Protect backups and rehearse recovery in an isolated environment. Roll back to a compatible application version when appropriate and favor corrective migrations for schema issues. Reconcile stock before any database restore and obtain approval before production changes.
 
+Cart validation supports regular checkout on databases that predate the gift-packing migration. Apply the reviewed `20261130100000_gift_packing.sql` migration before enabling gift packing on the target.
+
 Current local verification is recorded in [Test cases](TEST_CASES.md). Historical rollout observations do not establish the live state of a new release.
 
 ## Cutover for an existing Supabase database

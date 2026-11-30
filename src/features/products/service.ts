@@ -13,7 +13,10 @@ import type { Database, ProductStatus } from "@/types/database.types";
 type ProductRow = Database["public"]["Tables"]["products"]["Row"];
 export type VariantRow = Database["public"]["Tables"]["product_variants"]["Row"];
 
-export interface ProductWithVariants extends ProductRow {
+type ProductListRow = ProductRow & { cover_images?: { secure_url: string }[]; gallery_images?: { id: string }[] };
+const productCoverSelect = "cover_images:product_images!product_images_product_id_fkey(secure_url)";
+
+export interface ProductWithVariants extends ProductListRow {
   variants: VariantRow[];
 }
 
@@ -116,7 +119,7 @@ export interface AdminProductPageResult {
 
 async function hydrateProductVariants(
   supabase: Awaited<ReturnType<typeof createClient>>,
-  products: ProductRow[],
+  products: ProductListRow[],
 ): Promise<ProductWithVariants[]> {
   if (products.length === 0) return [];
   const productIds = products.map((p) => p.id);
@@ -150,6 +153,7 @@ export async function listAdminProductsPage(filters?: {
   status?: ProductStatus;
   page?: number;
   pageSize?: number;
+  includeGalleryCount?: boolean;
 }): Promise<AdminProductPageResult> {
   const supabase = await createClient();
   const page = Math.max(1, Math.floor(filters?.page ?? 1));
@@ -160,14 +164,21 @@ export async function listAdminProductsPage(filters?: {
   const rawTerm = filters?.search?.trim().replace(/[,()]/g, "") ?? "";
   const term = rawTerm.replace(/[\\%_]/g, "\\$&");
   const pattern = `%${term}%`;
+  const galleryCount = filters?.includeGalleryCount ? ", gallery_images:product_images!product_images_product_id_fkey(id)" : "";
   const query = supabase
     .from("products")
-    .select(term ? "*, variants:product_variants(*), matching_variants:product_variants()" : "*, variants:product_variants(*)", { count: "exact" })
+    .select(term
+      ? `*, variants:product_variants(*), ${productCoverSelect}, matching_variants:product_variants()${galleryCount}`
+      : `*, variants:product_variants(*), ${productCoverSelect}${galleryCount}`, { count: "exact" })
     .order("updated_at", { ascending: false })
     .order("id")
     .order("is_default", { referencedTable: "variants", ascending: false })
     .order("created_at", { referencedTable: "variants" })
-    .order("id", { referencedTable: "variants" });
+    .order("id", { referencedTable: "variants" })
+    .order("is_primary", { referencedTable: "cover_images", ascending: false })
+    .order("display_order", { referencedTable: "cover_images" })
+    .order("id", { referencedTable: "cover_images" })
+    .limit(1, { referencedTable: "cover_images" });
 
   if (filters?.status) query.eq("status", filters.status);
   if (filters?.categoryId) query.eq("category_id", filters.categoryId);
@@ -199,8 +210,12 @@ export async function listAdminProducts(filters?: {
   const supabase = await createClient();
   let query = supabase
     .from("products")
-    .select("*")
-    .order("updated_at", { ascending: false });
+    .select(`*, ${productCoverSelect}`)
+    .order("updated_at", { ascending: false })
+    .order("is_primary", { referencedTable: "cover_images", ascending: false })
+    .order("display_order", { referencedTable: "cover_images" })
+    .order("id", { referencedTable: "cover_images" })
+    .limit(1, { referencedTable: "cover_images" });
 
   if (filters?.status) {
     query = query.eq("status", filters.status);
@@ -215,7 +230,7 @@ export async function listAdminProducts(filters?: {
     }
   }
 
-  const { data: products, error } = await query;
+  const { data: products, error } = await query.overrideTypes<ProductListRow[], { merge: false }>();
   if (error) {
     throw new AppError("DB_ERROR", "Failed to load products.", 500);
   }

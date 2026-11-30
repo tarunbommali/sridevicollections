@@ -4,8 +4,11 @@ import {
   ALLOWED_IMAGE_FORMATS,
   MAX_IMAGE_DIMENSION,
   MAX_PROCESSED_IMAGE_BYTES,
+  cloudinaryUploadFields,
   destroyCloudinaryAsset,
   getCloudinaryConfig,
+  productAssetFolder,
+  requireDynamicCloudinaryFolders,
   signCloudinaryParams,
   verifyCloudinaryAsset,
 } from "@/lib/cloudinary/server";
@@ -73,10 +76,13 @@ export async function listProductImages(
 export async function createSignedUploadSession(params: {
   adminId: string;
   productId?: string;
-  purpose: "product_image" | "payment_qr";
+  purpose: "product_image" | "payment_qr" | "media_asset";
+  originalFilename?: string;
+  sourceHash?: string;
   replaceImageId?: string;
 }) {
-  const { cloudName, apiKey, apiSecret } = getCloudinaryConfig();
+  const cloudinary = getCloudinaryConfig();
+  const { cloudName, apiKey, apiSecret, assetRoot } = cloudinary;
   const supabase = await createClient();
 
   if (params.purpose === "product_image") {
@@ -106,28 +112,56 @@ export async function createSignedUploadSession(params: {
       }
     }
   }
+  if (params.purpose === "media_asset" && (params.productId || params.replaceImageId)) {
+    throw new AppError("VALIDATION_ERROR", "Standalone gallery uploads cannot use a product or replacement ID.", 400);
+  }
+  if (params.purpose !== "payment_qr" && params.sourceHash) {
+    const { data: duplicate, error } = await supabase.from("media_assets").select("display_name")
+      .eq("source_sha256", params.sourceHash).limit(1).maybeSingle();
+    if (error && (params.purpose === "media_asset" || !["42P01", "PGRST205"].includes(error.code))) {
+      throw new AppError("DB_ERROR", "Could not check for duplicate gallery images.", 500);
+    }
+    if (duplicate) throw new AppError("CONFLICT", `This file is already in Product Gallery as ${duplicate.display_name}. Link the saved image to reuse it.`, 409);
+  }
 
-  const folder =
-    params.purpose === "payment_qr"
-      ? "sridevi-ladies-corner/private-qr"
-      : `sridevi-ladies-corner/products/${params.productId}`;
-  const publicIdSuffix = crypto.randomUUID().replace(/-/g, "").slice(0, 12);
-  const expectedPublicId = `${folder}/${publicIdSuffix}`;
-  const timestamp = Math.floor(Date.now() / 1000);
+  let categorySlug: string | undefined;
+  if (params.purpose === "product_image" && params.productId) {
+    const product = await supabase.from("products").select("categories(slug)").eq("id", params.productId).maybeSingle();
+    if (product.error) throw new AppError("DB_ERROR", "Could not load the product category.", 500);
+    if (!product.data) throw new AppError("NOT_FOUND", "Product not found.", 404);
+    const category = product.data.categories;
+    categorySlug = Array.isArray(category) ? category[0]?.slug : category?.slug;
+  }
+  await requireDynamicCloudinaryFolders(cloudinary);
+  const isQr = params.purpose === "payment_qr";
+  const folder = isQr ? `${assetRoot}/store/payment` : productAssetFolder(assetRoot, categorySlug);
+  const uploadFields = cloudinaryUploadFields(folder, isQr ? "store-upi-qr" : params.originalFilename,
+    isQr ? "authenticated" : "upload");
   const expiresAt = new Date(Date.now() + 15 * 60 * 1000).toISOString();
 
-  const { data: session, error: sessionError } = await supabase
-    .from("image_upload_sessions")
-    .insert({
+  const details = {
       product_id: params.productId ?? null,
       admin_id: params.adminId,
-      expected_public_id: expectedPublicId,
+      expected_public_id: uploadFields.public_id,
       purpose: params.purpose,
-      status: "pending",
+      status: "pending" as const,
       expires_at: expiresAt,
-    })
-    .select("*")
-    .single();
+  };
+  const original = {
+    ...(params.originalFilename && { original_filename: params.originalFilename }),
+    ...(params.sourceHash && { source_sha256: params.sourceHash }),
+  };
+  const insert = (row: Database["public"]["Tables"]["image_upload_sessions"]["Insert"]) =>
+    supabase.from("image_upload_sessions").insert(row).select("*").single();
+  let result = await insert({ ...details, ...original, expected_asset_folder: folder });
+  if (result.error && ["PGRST204", "42703"].includes(result.error.code) && result.error.message.includes("expected_asset_folder")) {
+    result = await insert({ ...details, ...original });
+  }
+  if (params.purpose !== "media_asset" && result.error &&
+    ["PGRST204", "42703"].includes(result.error.code) && /original_filename|source_sha256/.test(result.error.message)) {
+    result = await insert(details);
+  }
+  const { data: session, error: sessionError } = result;
 
   if (sessionError || !session) {
     throw new AppError(
@@ -137,21 +171,14 @@ export async function createSignedUploadSession(params: {
     );
   }
 
-  const uploadParams: Record<string, string | number> = {
-    public_id: expectedPublicId,
-    timestamp,
-    ...(params.purpose === "payment_qr" ? { type: "authenticated" } : {}),
-  };
-
-  const signature = signCloudinaryParams(uploadParams, apiSecret);
-
   return {
     sessionId: session.id,
     cloudName,
     apiKey,
-    timestamp,
-    signature,
-    publicId: expectedPublicId,
+    timestamp: uploadFields.timestamp,
+    signature: signCloudinaryParams(uploadFields, apiSecret),
+    publicId: uploadFields.public_id,
+    uploadFields,
     deliveryType:
       params.purpose === "payment_qr" ? "authenticated" : "upload",
     uploadUrl: `https://api.cloudinary.com/v1_1/${cloudName}/image/${params.purpose === "payment_qr" ? "authenticated" : "upload"}`,
@@ -192,7 +219,7 @@ export async function registerProductImage(params: {
       400,
     );
   }
-  if (session.product_id !== params.productId) {
+  if (session.product_id !== params.productId || session.purpose !== "product_image") {
     throw new AppError(
       "VALIDATION_ERROR",
       "Upload session does not belong to this product.",
@@ -216,6 +243,7 @@ export async function registerProductImage(params: {
     );
   }
   validateVerifiedImageAsset(verified);
+  validateSessionAssetFolder(session, verified);
 
   const { data, error } = await supabase.rpc("register_product_image", {
     p_product_id: params.productId,
@@ -251,6 +279,16 @@ export async function registerProductImage(params: {
   }
 
   return data;
+}
+
+export function validateSessionAssetFolder(
+  session: { status: string; expected_asset_folder?: string | null },
+  asset: { assetFolder?: string },
+) {
+  // A completed upload can already have been organized by the reconciliation worker.
+  if (session.status === "pending" && session.expected_asset_folder && asset.assetFolder !== session.expected_asset_folder) {
+    throw new AppError("VALIDATION_ERROR", "Uploaded image folder does not match the signed session.", 400);
+  }
 }
 
 export async function updateProductImage(
@@ -297,6 +335,13 @@ export async function deleteProductImage(imageId: string): Promise<void> {
   }
   if (!current) {
     throw new AppError("NOT_FOUND", "Image not found.", 404);
+  }
+  if (current.media_asset_id) {
+    const { error } = await supabase.rpc("change_media_gallery_links", {
+      p_ids: [current.media_asset_id], p_action: "unlink", p_source: current.product_id, p_target: null,
+    });
+    if (error) throw new AppError("DB_ERROR", "Failed to unlink the image.", 500);
+    return;
   }
 
   const { error: deleteError } = await supabase
@@ -381,6 +426,16 @@ export async function runImageCleanupBatch(limit = 20): Promise<{
 
   for (const job of jobs ?? []) {
     try {
+      if (job.delivery_type !== "authenticated") {
+        const { data: asset, error: lookupError } = await supabase.from("media_assets")
+          .select("cloudinary_public_id").eq("cloudinary_public_id", job.public_id).maybeSingle();
+        if (lookupError && !["42P01", "PGRST205"].includes(lookupError.code)) throw lookupError;
+        if (asset) {
+          await supabase.from("image_cleanup_jobs").update({ status: "completed" }).eq("id", job.id);
+          completed += 1;
+          continue;
+        }
+      }
       await destroyCloudinaryAsset(
         job.public_id,
         job.delivery_type === "authenticated" ? "authenticated" : "upload",

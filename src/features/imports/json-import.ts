@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { QueryData } from "@supabase/supabase-js";
 import { createClient } from "@/lib/server";
 import { AppError } from "@/lib/errors/app-error";
 import { MAX_IMPORT_ROWS } from "./spreadsheet";
@@ -20,6 +21,7 @@ export {
 } from "./json-constants";
 
 const ALLOWED_KEYS = new Set([
+  "sku",
   "name",
   "description",
   "category",
@@ -27,8 +29,52 @@ const ALLOWED_KEYS = new Set([
   "selling_price",
 ]);
 
+const productSku = z.string().trim().toUpperCase().min(2).max(40);
+type ImportClient = Awaited<ReturnType<typeof createClient>>;
+
+function productMatchQuery(supabase: ImportClient) {
+  return supabase.from("products").select(
+    "id, sku, name, status, categories(name), product_variants(id, sku, name, original_price, selling_price)",
+  );
+}
+
+function toProductMatch(row: QueryData<ReturnType<typeof productMatchQuery>>[number]): DuplicateMatchCandidate {
+  const category = Array.isArray(row.categories) ? row.categories[0] : row.categories;
+  return {
+    productId: row.id,
+    sku: row.sku,
+    name: row.name,
+    status: row.status,
+    categoryName: category?.name ?? null,
+    variants: (row.product_variants ?? []).map((variant) => ({
+      id: variant.id,
+      sku: variant.sku,
+      name: variant.name,
+      originalPrice: variant.original_price,
+      sellingPrice: variant.selling_price,
+    })),
+  };
+}
+
+async function loadProductsBySku(supabase: ImportClient, skus: string[]) {
+  const unique = [...new Set(skus)];
+  const products = new Map<string, DuplicateMatchCandidate>();
+  for (let offset = 0; offset < unique.length; offset += 50) {
+    const batch = unique.slice(offset, offset + 50);
+    // Quote the operands so a SKU containing PostgREST delimiters stays a single value.
+    const operands = batch.map((sku) => `"${sku.replace(/[\\"]/g, "\\$&")}"`).join(",");
+    const { data, error } = await productMatchQuery(supabase)
+      .filter("sku", "in", `(${operands})`)
+      .eq("product_variants.is_active", true);
+    if (error) throw new AppError("DB_ERROR", "Failed to look up product SKUs.", 500);
+    for (const row of data ?? []) products.set(row.sku, toProductMatch(row));
+  }
+  return products;
+}
+
 const jsonProductItemSchema = z
   .object({
+    sku: productSku.optional(),
     name: z
       .string({ error: "name must be a text string." })
       .trim()
@@ -69,6 +115,7 @@ export function normalizeProductName(name: string): string {
 export function parseAndValidateJsonProducts(rawText: string): {
   parsedItems: Array<{
     index: number;
+    sku?: string;
     name: string;
     description: string;
     category: string | null;
@@ -153,6 +200,7 @@ export function parseAndValidateJsonProducts(rawText: string): {
 
     return {
       index: idx + 1,
+      sku: typeof record.sku === "string" ? record.sku.trim().toUpperCase() : undefined,
       name,
       description,
       category,
@@ -172,14 +220,12 @@ export async function previewJsonProducts(rawText: string): Promise<JsonImportPr
   }
 
   const supabase = await createClient();
-  const [{ data: existingProducts, error }, { data: categoryRows, error: catError }] =
+  const needsNameMatches = parsedItems.some((item) => !item.sku && item.errors.length === 0);
+  const [{ data: existingProducts, error }, { data: categoryRows, error: catError }, bySku] =
     await Promise.all([
-      supabase
-        .from("products")
-        .select(
-          "id, sku, name, status, categories(name), product_variants(id, sku, name, original_price, selling_price, is_default)",
-        ),
+      needsNameMatches ? productMatchQuery(supabase) : { data: [], error: null },
       supabase.from("categories").select("id, name"),
+      loadProductsBySku(supabase, parsedItems.flatMap((item) => item.sku && item.errors.length === 0 ? [item.sku] : [])),
     ]);
 
   if (error || catError) {
@@ -194,31 +240,18 @@ export async function previewJsonProducts(rawText: string): Promise<JsonImportPr
   const byNormalizedName = new Map<string, DuplicateMatchCandidate[]>();
   for (const prod of existingProducts ?? []) {
     const key = normalizeProductName(prod.name);
-    const cat = Array.isArray(prod.categories) ? prod.categories[0] : prod.categories;
-    const variants = (prod.product_variants ?? []).map((v) => ({
-      id: v.id,
-      sku: v.sku,
-      name: v.name,
-      originalPrice: v.original_price,
-      sellingPrice: v.selling_price,
-    }));
     const list = byNormalizedName.get(key) ?? [];
-    list.push({
-      productId: prod.id,
-      sku: prod.sku,
-      name: prod.name,
-      status: prod.status,
-      categoryName: cat?.name ?? null,
-      variants,
-    });
+    list.push(toProductMatch(prod));
     byNormalizedName.set(key, list);
   }
 
   const batchCounts = new Map<string, number>();
+  const skuCounts = new Map<string, number>();
   for (const item of parsedItems) {
     if (item.errors.length === 0 && item.name) {
-      const key = normalizeProductName(item.name);
-      batchCounts.set(key, (batchCounts.get(key) ?? 0) + 1);
+      const counts = item.sku ? skuCounts : batchCounts;
+      const key = item.sku ?? normalizeProductName(item.name);
+      counts.set(key, (counts.get(key) ?? 0) + 1);
     }
   }
 
@@ -226,6 +259,15 @@ export async function previewJsonProducts(rawText: string): Promise<JsonImportPr
     const itemErrors = [...item.errors];
     let resolvedCategory = item.category;
     let resolvedCategoryId: string | undefined;
+    const skuMatch = item.sku ? bySku.get(item.sku) : undefined;
+    const duplicateSku = item.sku !== undefined && (skuCounts.get(item.sku) ?? 0) > 1;
+
+    if (item.sku && item.errors.length === 0) {
+      if (duplicateSku) itemErrors.push(`SKU "${item.sku}" appears more than once. Use one row per product SKU.`);
+      else if (!skuMatch) itemErrors.push(`Product SKU "${item.sku}" was not found. Check the SKU in Products.`);
+      else if (skuMatch.status === "archived") itemErrors.push(`Product SKU "${item.sku}" is archived. Restore the product before importing updates.`);
+      else if (skuMatch.variants.length === 0) itemErrors.push(`Product SKU "${item.sku}" has no active variant to update.`);
+    }
 
     if (item.category) {
       const matched = categoryByNormalizedName.get(item.category.trim().toLowerCase());
@@ -248,6 +290,20 @@ export async function previewJsonProducts(rawText: string): Promise<JsonImportPr
         matches: [],
         duplicateInBatch: false,
         resolution: "skip",
+      };
+    }
+
+    if (skuMatch) {
+      return {
+        ...item,
+        category: resolvedCategory,
+        categoryId: resolvedCategoryId,
+        importStatus: "sku_match",
+        matches: [skuMatch],
+        duplicateInBatch: false,
+        resolution: "update_existing",
+        targetProductId: skuMatch.productId,
+        targetVariantId: skuMatch.variants.length === 1 ? skuMatch.variants[0].id : undefined,
       };
     }
 
@@ -276,6 +332,7 @@ export async function previewJsonProducts(rawText: string): Promise<JsonImportPr
     counts: {
       total: items.length,
       new: items.filter((i) => i.importStatus === "new").length,
+      matchedSku: items.filter((i) => i.importStatus === "sku_match").length,
       possibleDuplicate: items.filter((i) => i.importStatus === "possible_duplicate").length,
       invalid: items.filter((i) => i.importStatus === "invalid").length,
     },
@@ -284,6 +341,7 @@ export async function previewJsonProducts(rawText: string): Promise<JsonImportPr
 
 export const jsonCommitItemSchema = z.object({
   index: z.number().int().min(1),
+  sku: productSku.optional(),
   name: jsonProductItemSchema.shape.name,
   description: jsonProductItemSchema.shape.description,
   category: jsonProductItemSchema.shape.category,
@@ -300,8 +358,25 @@ export async function commitJsonProducts(
   operationId: string,
 ): Promise<JsonImportCommitResult> {
   const supabase = await createClient();
+  const skus = items.flatMap((item) => item.sku && item.resolution !== "skip" ? [item.sku] : []);
+  if (new Set(skus).size < skus.length) {
+    throw new AppError("VALIDATION_ERROR", "Use one row per product SKU.", 400);
+  }
+  const bySku = await loadProductsBySku(supabase, skus);
+  const resolvedItems = items.map((item) => {
+    if (!item.sku || item.resolution === "skip") return item;
+    const target = bySku.get(item.sku);
+    const variant = item.targetVariantId
+      ? target?.variants.find((candidate) => candidate.id === item.targetVariantId)
+      : target?.variants.length === 1 ? target.variants[0] : undefined;
+    if (item.resolution !== "update_existing" || !target || target.status === "archived" ||
+      (item.targetProductId && item.targetProductId !== target.productId) || !variant) {
+      throw new AppError("VALIDATION_ERROR", `Row ${item.index}: SKU "${item.sku}" or its selected variant is no longer valid for this update. Preview the JSON again.`, 400);
+    }
+    return { ...item, targetProductId: target.productId, targetVariantId: variant.id };
+  });
   const { data, error } = await supabase.rpc("import_json_products", {
-    p_items: items,
+    p_items: resolvedItems,
     p_operation_id: operationId,
   });
 

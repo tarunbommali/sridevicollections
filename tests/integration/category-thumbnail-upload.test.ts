@@ -11,13 +11,14 @@ vi.mock("@/features/storefront/service", () => ({ PUBLIC_CATEGORIES_TAG: "public
 vi.mock("next/cache", () => ({ revalidateTag }));
 vi.mock("@/lib/server", () => ({
   createClient: async () => ({ from: () => ({
-    select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { id: categoryId } }) }) }),
+    select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { slug: "decor" } }) }) }),
     update,
   }) }),
 }));
 vi.mock("@/lib/cloudinary/server", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/lib/cloudinary/server")>(),
-  getCloudinaryConfig: () => ({ cloudName: "example", apiKey: "test-key", apiSecret: "test-secret" }),
+  getCloudinaryConfig: () => ({ cloudName: "example", apiKey: "test-key", apiSecret: "test-secret", assetRoot: "sridevi-collections" }),
+  requireDynamicCloudinaryFolders: async () => {},
 }));
 
 const categoryId = "11111111-1111-4111-8111-111111111111";
@@ -43,10 +44,14 @@ function categoryUpload(mimeType = "image/png", fields = { name: "Decor" }) {
 it("saves the provider's image URL and public ID with the category fields and invalidates the storefront cache", async () => {
   const upload = vi.fn(async (_url: string, init: { body: FormData }) => {
     const publicId = String(init.body.get("public_id"));
-    expect(publicId).toMatch(new RegExp(`^sridevi-ladies-corner/categories/${categoryId}/`));
+    expect(publicId).toMatch(/^slc_img_[0-9a-f]{32}$/);
+    expect(init.body.get("asset_folder")).toBe("sridevi-collections/categories");
+    expect(init.body.get("display_name")).toBe("decor");
+    expect(init.body.get("use_asset_folder_as_public_id_prefix")).toBe("false");
+    expect(init.body.get("overwrite")).toBe("false");
     expect(init.body.get("allowed_formats")).toBe("jpg,jpeg,png,webp");
     expect(init.body.get("signature")).toMatch(/^[a-f0-9]{40}$/);
-    return Response.json({ public_id: publicId, secure_url: `https://res.cloudinary.com/example/image/upload/v123/${publicId}.png`, format: "png", bytes: 20, width: 10, height: 10 });
+    return Response.json({ public_id: publicId, asset_folder: init.body.get("asset_folder"), secure_url: `https://res.cloudinary.com/example/image/upload/v123/${publicId}.png`, format: "png", bytes: 20, width: 10, height: 10 });
   });
   vi.stubGlobal("fetch", upload);
 
@@ -54,7 +59,7 @@ it("saves the provider's image URL and public ID with the category fields and in
 
   expect(response.status).toBe(200);
   expect(upload).toHaveBeenCalledWith("https://api.cloudinary.com/v1_1/example/image/upload", expect.any(Object));
-  expect(update).toHaveBeenCalledWith({ name: "Decor", image_url: expect.stringContaining("/categories/"), image_public_id: expect.stringContaining(`/${categoryId}/`) });
+  expect(update).toHaveBeenCalledWith({ name: "Decor", image_url: expect.stringContaining("/v123/slc_img_"), image_public_id: expect.stringMatching(/^slc_img_[0-9a-f]{32}$/) });
   expect(revalidateTag).toHaveBeenCalledWith("public-categories", { expire: 0 });
 });
 

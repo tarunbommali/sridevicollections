@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { ProductErrorToast } from "./product-error-toast";
@@ -436,10 +437,13 @@ export function ProductEditor({
       </form>
 
       {isEditing && initialProduct ? (
-        <ImageUploader
-          productId={initialProduct.id}
-          initialImages={initialImages}
-        />
+        <div id="product-images">
+          <Link href={`/admin/products?tab=gallery&linkTo=${initialProduct.id}`}
+            className="mb-3 inline-flex min-h-10 items-center rounded-md border border-border px-3 text-sm font-medium hover:bg-muted">
+            Choose existing photos from Product Gallery
+          </Link>
+          <ImageUploader productId={initialProduct.id} initialImages={initialImages} />
+        </div>
       ) : null}
 
       {initialProduct ? (

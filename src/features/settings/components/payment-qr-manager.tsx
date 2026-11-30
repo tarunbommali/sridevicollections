@@ -29,14 +29,12 @@ export function PaymentQrManager({ initiallyConfigured }: { initiallyConfigured:
           throw new Error(signature.error?.message ?? "Could not prepare QR upload.");
         }
 
-        const { uploadUrl, sessionId, apiKey, timestamp, signature: token, publicId } = signature.data;
+        const { uploadUrl, sessionId, apiKey, signature: token, uploadFields } = signature.data;
         const upload = new FormData();
         upload.set("file", file);
         upload.set("api_key", apiKey);
-        upload.set("timestamp", String(timestamp));
         upload.set("signature", token);
-        upload.set("public_id", publicId);
-        upload.set("type", "authenticated");
+        for (const [key, value] of Object.entries(uploadFields)) upload.set(key, String(value));
         const assetResponse = await fetch(uploadUrl, { method: "POST", body: upload });
         if (!assetResponse.ok) throw new Error("Could not upload the QR image.");
         const asset = await assetResponse.json();
