@@ -66,7 +66,7 @@ it("shows the same default variant price and expiry on the catalogue and detail 
     { id: "default", product_id: product.id, is_default: true, stock_quantity: 5, selling_price: 200, expiry_date: "2000-01-01" },
   ];
   const rows: Record<string, unknown[]> = {
-    products: [product],
+    products: [{ ...product, product_variants: variants }],
     categories: [{ id: "category", name: "Gifts", slug: "gifts" }],
     product_variants: variants,
     discount_campaigns: [{ id: "discount", name: "Store offer", scope: "store", type: "percentage", value: 10,
@@ -75,7 +75,8 @@ it("shows the same default variant price and expiry on the catalogue and detail 
   from.mockImplementation((table: string) => {
     const data = rows[table] ?? [];
     const query = {
-      select: () => query, eq: () => query, order: () => query, overrideTypes: () => query,
+      select: () => query, eq: (column: string, value: string) => { whereIn(table, column, [value]); return query; },
+      order: () => query, not: () => query, overrideTypes: () => query, range: () => query,
       in: (column: string, ids: string[]) => { whereIn(table, column, ids); return query; },
       maybeSingle: async () => ({ data: data[0] ?? null, error: null }),
       then: (resolve: (result: { data: unknown[]; error: null }) => unknown) => Promise.resolve({ data, error: null }).then(resolve),
@@ -88,7 +89,7 @@ it("shows the same default variant price and expiry on the catalogue and detail 
   ]));
   expect(from).not.toHaveBeenCalledWith("categories");
   expect(whereIn).toHaveBeenCalledWith("products", "category_id", ["category"]);
-  expect(whereIn).toHaveBeenCalledWith("product_variants", "product_id", ["product"]);
+  expect(from).not.toHaveBeenCalledWith("product_variants");
   expect(whereIn).toHaveBeenCalledWith("product_images", "product_id", ["product"]);
   const detail = await getPublicProductBySlug(product.slug);
   expect(items[0].defaultVariant).toMatchObject({ id: "default", basePrice: 200, effectivePrice: 180, availableStock: 0, isExpired: true });
@@ -119,7 +120,7 @@ it("returns products and collections with thumbnails and keeps sold-out products
   from.mockClear();
   from.mockImplementation((table: string) => {
     const query = {
-      select: () => query, eq: () => query, order: () => query, not: () => query, overrideTypes: () => query,
+      select: () => query, eq: () => query, order: () => query, not: () => query, overrideTypes: () => query, range: () => query,
       in: (column: string, ids: string[]) => { whereIn(column, ids); return query; },
       then: (resolve: (result: { data: unknown[]; error: null }) => unknown) =>
         Promise.resolve({ data: rows[table] ?? [], error: null }).then(resolve),
@@ -142,6 +143,42 @@ it("returns products and collections with thumbnails and keeps sold-out products
   });
   expect(whereIn).toHaveBeenCalledWith("product_id", ["featured", "normal", "sold"]);
   expect(from.mock.calls.map(([table]) => table)).toEqual(["products", "categories", "product_images"]);
+});
+
+it("uses the full catalogue before sorting and only reads images for the requested page", async () => {
+  const products = Array.from({ length: 1_201 }, (_, index) => ({
+    id: String(index), sku: String(index), name: `Gift ${index}`, slug: `gift-${index}`,
+    category_id: "gifts", type: "standard",
+    product_variants: [{
+      id: `v-${index}`, is_default: true, selling_price: 1_201 - index,
+      stock_quantity: index === 1_200 ? 0 : 3,
+    }],
+  }));
+  const ranges = vi.fn();
+  const imageIds = vi.fn();
+  from.mockImplementation(() => {
+    let data: unknown[] = [];
+    const query = {
+      select: () => query, eq: () => query, not: () => query, order: () => query, overrideTypes: () => query,
+      range: (first: number, last: number) => {
+        ranges(first, last);
+        data = products.slice(first, last + 1);
+        return query;
+      },
+      in: (_column: string, ids: string[]) => { imageIds(ids); return query; },
+      then: (resolve: (result: { data: unknown[]; error: null }) => unknown) =>
+        Promise.resolve({ data, error: null }).then(resolve),
+    };
+    return query;
+  });
+
+  const result = await listPublicCatalogue({ search: "gift", sort: "price_asc", page: 2, limit: 2 }, Promise.resolve([
+    { id: "gifts", name: "Gift Items", slug: "gift-items", description: null, image_url: null, display_order: 0 },
+  ]));
+  expect(result.total).toBe(1_201);
+  expect(result.items.map(({ id }) => id)).toEqual(["1197", "1196"]);
+  expect(ranges.mock.calls).toEqual([[0, 499], [500, 999], [1000, 1499]]);
+  expect(imageIds.mock.calls).toEqual([[["1196", "1197"]]]);
 });
 
 function makeCard(

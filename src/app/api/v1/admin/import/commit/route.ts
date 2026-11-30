@@ -1,3 +1,4 @@
+import { invalidatePublicCatalogue } from "@/features/storefront/catalogue-cache";
 import { apiSuccess } from "@/lib/api/response";
 import { handleAdminApiError } from "@/lib/api/route-handler";
 import { NO_STORE_HEADERS, requireActiveAdminApi } from "@/features/auth/service";
@@ -10,7 +11,7 @@ export async function POST(request: Request) {
 
   try {
     const { records, operationId } = await readProductImport(request, true);
-    const result = await runProductImport(records, operationId, true);
+    const result = await runProductImport(records, operationId, true).finally(invalidatePublicCatalogue);
     return apiSuccess(result, 200, NO_STORE_HEADERS);
   } catch (error) {
     return handleAdminApiError(error);

@@ -2,6 +2,7 @@ import { cacheLife, cacheTag } from "next/cache";
 import { connection } from "next/server";
 import { createPublicClient } from "@/lib/server";
 import { AppError } from "@/lib/errors/app-error";
+import { readAllPages } from "@/lib/supabase/pagination";
 import { getExpiryStatus } from "@/features/inventory/service";
 import { computeComboCapacity } from "@/features/combos/service";
 import {
@@ -13,6 +14,7 @@ import {
   type ActiveDiscountRule,
 } from "@/features/pricing/engine";
 import type { CatalogueQuery } from "@/features/storefront/schemas";
+import { PUBLIC_CATALOGUE_TAG } from "@/features/storefront/catalogue-cache";
 import type { Database } from "@/types/database.types";
 import te from "@/i18n/dictionaries/te.json";
 
@@ -20,7 +22,6 @@ type PricedVariant = Pick<Database["public"]["Tables"]["product_variants"]["Row"
   "id" | "sku" | "name" | "attributes" | "stock_quantity" | "original_price" |
   "selling_unit" | "units_per_pack" | "low_stock_threshold" | "expiry_date" | "is_default"
 > & { selling_price: number };
-type CatalogueVariant = Omit<PricedVariant, "selling_price"> & { product_id: string; selling_price: number | null };
 type CatalogueImageRow = Pick<Database["public"]["Tables"]["product_images"]["Row"],
   "product_id" | "secure_url" | "is_primary">;
 type SearchCandidate = Pick<Database["public"]["Tables"]["products"]["Row"],
@@ -413,27 +414,28 @@ export type PublicSearchSuggestions = {
 async function readCachedSearchCatalog() {
   "use cache";
   cacheLife({ stale: 30, revalidate: 60, expire: 300 });
-  cacheTag(PUBLIC_CATEGORIES_TAG, "public-catalogue");
+  cacheTag(PUBLIC_CATEGORIES_TAG, PUBLIC_CATALOGUE_TAG);
   const db = createPublicClient();
-  const [{ data, error }, categories] = await Promise.all([
-    db.from("products")
+  const [products, categories] = await Promise.all([
+    readAllPages((start, end) => db.from("products")
       .select("id, slug, name, brand, sku, category_id, is_featured, type, requires_expiry, product_variants!inner(id, stock_quantity, expiry_date)")
       .eq("status", "published")
       .eq("product_variants.is_active", true)
       .not("product_variants.selling_price", "is", null)
-      .overrideTypes<SearchCandidate[], { merge: false }>(),
-    listPublicCategories(),
+      .order("id")
+      .range(start, end)
+      .overrideTypes<SearchCandidate[], { merge: false }>()
+      .then(({ data, error }) => error && isMissingRelationError(error) ? { data: [], error: null } : { data, error }),
+    "Failed to load search suggestions."),
+    readCachedCategories(),
   ]);
-  if (error && !isMissingRelationError(error)) {
-    throw new AppError("DB_ERROR", "Failed to load search suggestions.", 500);
-  }
-  return { products: data ?? [], categories };
+  return { products, categories };
 }
 
 async function readCachedProductThumbnails(productIds: string[]) {
   "use cache";
   cacheLife({ stale: 30, revalidate: 60, expire: 300 });
-  cacheTag("public-catalogue");
+  cacheTag(PUBLIC_CATALOGUE_TAG);
   if (!productIds.length) return [] as Array<{ product_id: string; secure_url: string }>;
   const db = createPublicClient();
   const { data } = await db.from("product_images")
@@ -495,81 +497,71 @@ export async function listPublicCatalogue(
 ) {
   await connection();
   const categories = await categoriesPromise;
-  return readCachedCatalogue(query, categories);
+  const category = query.category?.trim().toLowerCase();
+  const categoryId = categories.find(({ slug }) => slug.toLowerCase() === category)?.id;
+  if (category && !categoryId) return filterAndSortCatalogueItems([], query);
+
+  const cards = await readCachedCatalogueCards(categoryId, categories);
+  const result = filterAndSortCatalogueItems(cards, query);
+  const images = await readCachedCatalogueImages(result.items.map(({ id }) => id).sort());
+  return {
+    ...result,
+    items: result.items.map((item) => ({
+      ...item,
+      primaryImageUrl: images[item.id]?.primary ?? null,
+      secondaryImageUrl: images[item.id]?.secondary ?? null,
+    })),
+  };
 }
 
-async function readCachedCatalogue(
-  query: Partial<CatalogueQuery>,
-  categories: Awaited<ReturnType<typeof listPublicCategories>>,
-) {
+export async function listCategoryFallbackImages(categories: Awaited<ReturnType<typeof listPublicCategories>>) {
+  const ids = categories.filter(({ image_url }) => !image_url).map(({ id }) => id).sort();
+  if (ids.length === 0) return {};
+  const byCategory = await readCachedCategoryFallbackImages(ids);
+  return Object.fromEntries(categories.flatMap(({ id, slug }) => byCategory[id] ? [[slug, byCategory[id]]] : []));
+}
+
+async function readCachedCategoryFallbackImages(categoryIds: string[]) {
   "use cache";
   cacheLife({ stale: 30, revalidate: 60, expire: 300 });
-  cacheTag(PUBLIC_CATEGORIES_TAG, "public-catalogue");
+  cacheTag(PUBLIC_CATEGORIES_TAG, PUBLIC_CATALOGUE_TAG);
+  const db = createPublicClient();
+  const photos = await readAllPages((start, end) => db.from("products")
+    .select("category_id, product_images!inner(secure_url), product_variants!inner()")
+    .eq("status", "published")
+    .in("category_id", categoryIds)
+    .eq("product_variants.is_active", true)
+    .not("product_variants.selling_price", "is", null)
+    .order("is_featured", { ascending: false })
+    .order("name")
+    .order("id")
+    .order("is_primary", { referencedTable: "product_images", ascending: false })
+    .order("display_order", { referencedTable: "product_images" })
+    .order("id", { referencedTable: "product_images" })
+    .limit(1, { referencedTable: "product_images" })
+    .range(start, end),
+  "Failed to load category photos.");
+  const images: Record<string, string> = {};
+  for (const { category_id, product_images } of photos) {
+    const photo = product_images[0]?.secure_url;
+    if (category_id && photo) images[category_id] ??= photo;
+  }
+  return images;
+}
+
+async function readCachedCatalogueImages(productIds: string[]) {
+  "use cache";
+  cacheLife({ stale: 30, revalidate: 60, expire: 300 });
+  cacheTag(PUBLIC_CATALOGUE_TAG);
+  if (!productIds.length) return {};
   const supabase = createPublicClient();
-  const category = query.category?.trim().toLowerCase();
-  const scopedCategories = category
-    ? categories.filter((row) => row.slug.toLowerCase() === category).map((row) => row.id)
-    : [];
-  if (category && !scopedCategories.length) return filterAndSortCatalogueItems([], query);
-
-  const productQuery = supabase
-    .from("products")
-    .select("id, sku, name, slug, category_id, brand, type, is_featured, is_best_deal, is_clearance, requires_expiry, published_at")
-    .eq("status", "published");
-  const productsPromise = Promise.resolve(category ? productQuery.in("category_id", scopedCategories) : productQuery);
-  const search = query.search?.trim().toLowerCase();
-  let matchingIds: string[] | undefined;
-  if (search) {
-    const { data, error } = await productsPromise;
-    if (!error) {
-      const categoryNames = new Map(categories.map(({ id, name, slug }) => [id, categorySearchText(name, slug)]));
-      matchingIds = (data ?? []).filter((product) => {
-        const categoryName = product.category_id ? categoryNames.get(product.category_id) : undefined;
-        return categoryName !== undefined && matchesSearch(product, categoryName, search);
-      }).map(({ id }) => id);
-      if (!matchingIds.length) return filterAndSortCatalogueItems([], query);
-    }
-  }
-
-  // Bound the URL length for broad searches. Final filtering still uses the same rules.
-  const scopedProducts = matchingIds && matchingIds.length <= 100 ? matchingIds : undefined;
-  const variantQuery = supabase
-    .from("product_variants")
-    .select(`id, product_id, sku, name, attributes, selling_price, original_price, stock_quantity, selling_unit, units_per_pack, low_stock_threshold, expiry_date, is_default${category && !scopedProducts ? ", products!inner()" : ""}`)
-    .eq("is_active", true);
-  const imageQuery = supabase
-    .from("product_images")
-    .select(`product_id, secure_url, is_primary${category && !scopedProducts ? ", products!inner()" : ""}`)
-    .order("display_order", { ascending: true });
-
-  if (scopedProducts) {
-    variantQuery.in("product_id", scopedProducts);
-    imageQuery.in("product_id", scopedProducts);
-  } else if (category) {
-    variantQuery.in("products.category_id", scopedCategories).eq("products.status", "published");
-    imageQuery.in("products.category_id", scopedCategories).eq("products.status", "published");
-  }
-
-  const [
-    { data: products, error: prodError },
-    { data: variantRows },
-    { data: imageRows },
-    campaigns,
-  ] = await Promise.all([
-    productsPromise,
-    variantQuery.overrideTypes<CatalogueVariant[], { merge: false }>(),
-    imageQuery.overrideTypes<CatalogueImageRow[], { merge: false }>(),
-    loadActiveDiscountRules(supabase),
-  ]);
-
-  if (prodError) {
-    if (isMissingRelationError(prodError)) {
-      return filterAndSortCatalogueItems([], query);
-    }
-    throw new AppError("DB_ERROR", "Failed to load catalogue.", 500);
-  }
-
-  const categoryMap = new Map(categories.map((c) => [c.id, c]));
+  const { data: imageRows, error } = await supabase.from("product_images")
+    .select("product_id, secure_url, is_primary")
+    .in("product_id", productIds)
+    .order("display_order")
+    .order("id")
+    .overrideTypes<CatalogueImageRow[], { merge: false }>();
+  if (error) throw new AppError("DB_ERROR", "Failed to load catalogue images.", 500);
   const imageByProduct = new Map<
     string,
     { primary: string; secondary: string | null }
@@ -591,25 +583,46 @@ async function readCachedCatalogue(
     }
   }
 
-  const variantsByProduct = new Map<string, Array<PricedVariant & { product_id: string }>>();
-  for (const v of variantRows ?? []) {
-    if (v.selling_price === null) continue;
-    const list = variantsByProduct.get(v.product_id) ?? [];
-    list.push({ ...v, selling_price: v.selling_price });
-    variantsByProduct.set(v.product_id, list);
-  }
+  return Object.fromEntries(imageByProduct);
+}
 
+async function readCachedCatalogueCards(
+  categoryId: string | undefined,
+  categories: Awaited<ReturnType<typeof listPublicCategories>>,
+): Promise<PublicProductCardItem[]> {
+  "use cache";
+  cacheLife({ stale: 30, revalidate: 60, expire: 300 });
+  cacheTag(PUBLIC_CATEGORIES_TAG, PUBLIC_CATALOGUE_TAG);
+  const supabase = createPublicClient();
+  const [products, campaigns] = await Promise.all([
+    readAllPages((start, end) => {
+      const query = supabase.from("products")
+        .select("id, sku, name, slug, category_id, brand, type, is_featured, is_best_deal, is_clearance, requires_expiry, published_at, product_variants!inner(id, sku, name, attributes, selling_price, original_price, stock_quantity, selling_unit, units_per_pack, low_stock_threshold, expiry_date, is_default)")
+        .eq("status", "published")
+        .eq("product_variants.is_active", true)
+        .not("product_variants.selling_price", "is", null)
+        .order("id")
+        .order("id", { referencedTable: "product_variants" })
+        .range(start, end);
+      if (categoryId) query.eq("category_id", categoryId);
+      return query.then(({ data, error }) => error && isMissingRelationError(error) ? { data: [], error: null } : { data, error });
+    }, "Failed to load catalogue."),
+    loadActiveDiscountRules(supabase),
+  ]);
+
+  const categoryMap = new Map(categories.map((category) => [category.id, category]));
   const nowMs = Date.now();
   const cards: PublicProductCardItem[] = [];
-  const comboVariantIds = (products ?? [])
-    .filter((product) => product.type === "combo")
-    .flatMap((product) => (variantsByProduct.get(product.id) ?? []).map((variant) => variant.id));
+  const comboVariantIds = products.filter(({ type }) => type === "combo")
+    .flatMap(({ product_variants }) => product_variants.map(({ id }) => id));
   const comboCapacities = await loadComboCapacities(supabase, comboVariantIds);
 
-  for (const product of products ?? []) {
+  for (const product of products) {
     const category = product.category_id ? categoryMap.get(product.category_id) : undefined;
     if (!category) continue;
-    const prodVariants = variantsByProduct.get(product.id) ?? [];
+    const prodVariants = product.product_variants.filter(
+      (variant): variant is PricedVariant => variant.selling_price !== null,
+    );
     if (prodVariants.length === 0) continue;
 
     const projectedVariants = prodVariants.map((variant) =>
@@ -631,8 +644,7 @@ async function readCachedCatalogue(
       isFeatured: product.is_featured,
       isBestDeal: product.is_best_deal,
       isClearance: product.is_clearance,
-      primaryImageUrl: imageByProduct.get(product.id)?.primary ?? null,
-      secondaryImageUrl: imageByProduct.get(product.id)?.secondary ?? null,
+      primaryImageUrl: null,
       defaultVariant: projectedDefault,
       variants: projectedVariants,
       hasStock,
@@ -640,7 +652,7 @@ async function readCachedCatalogue(
     });
   }
 
-  return filterAndSortCatalogueItems(cards, query);
+  return cards;
 }
 
 export async function getPublicProductBySlug(
@@ -655,7 +667,7 @@ async function readCachedProductBySlug(
 ): Promise<PublicProductDetail | null> {
   "use cache";
   cacheLife({ stale: 30, revalidate: 60, expire: 300 });
-  cacheTag(PUBLIC_CATEGORIES_TAG, "public-catalogue");
+  cacheTag(PUBLIC_CATEGORIES_TAG, PUBLIC_CATALOGUE_TAG);
   const supabase = createPublicClient();
   const { data: product, error } = await supabase
     .from("products")

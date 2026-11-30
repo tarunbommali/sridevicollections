@@ -46,6 +46,7 @@ export function AdminShell({
         <div className="space-y-6">
           <Link
             href="/admin"
+            prefetch={false}
             aria-label={`${brand.name} Admin Portal`}
             className="flex items-center gap-2.5"
           >

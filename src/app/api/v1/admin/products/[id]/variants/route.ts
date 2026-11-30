@@ -1,3 +1,4 @@
+import { invalidatePublicCatalogue } from "@/features/storefront/catalogue-cache";
 import { apiError, apiSuccess } from "@/lib/api/response";
 import {
   handleAdminApiError,
@@ -31,6 +32,7 @@ export async function POST(
 
   try {
     const variant = await createAdminVariant(id, parsed.data);
+    invalidatePublicCatalogue();
     return apiSuccess({ variant }, 201, NO_STORE_HEADERS);
   } catch (error) {
     return handleAdminApiError(error);

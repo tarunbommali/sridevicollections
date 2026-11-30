@@ -1,3 +1,4 @@
+import { invalidatePublicCatalogue } from "@/features/storefront/catalogue-cache";
 import { apiError, apiSuccess } from "@/lib/api/response";
 import {
   handleAdminApiError,
@@ -50,6 +51,7 @@ export async function POST(
 
   try {
     const comparison = await createProductComparison(id, parsed.data);
+    invalidatePublicCatalogue();
     return apiSuccess({ comparison }, 201, NO_STORE_HEADERS);
   } catch (error) {
     return handleAdminApiError(error);

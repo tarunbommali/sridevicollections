@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { revalidateTag } from "next/cache";
 import {
   resolveStatusTransition,
   validatePublishEligibility,
@@ -12,6 +13,8 @@ import { createCategorySchema } from "@/features/categories/schemas";
 
 const mockRequireActiveAdminApi = vi.fn();
 const mockCreateAdminProduct = vi.fn();
+
+vi.mock("next/cache", () => ({ revalidateTag: vi.fn() }));
 
 vi.mock("@/features/auth/service", () => ({
   NO_STORE_HEADERS: { "Cache-Control": "no-store, max-age=0" },
@@ -181,6 +184,7 @@ describe("Phase 3 /api/v1/admin/products route", () => {
     const res = await postProduct(req);
     const json = await res.json();
     expect(res.status).toBe(201);
+    expect(revalidateTag).toHaveBeenCalledWith("public-catalogue", { expire: 0 });
     expect(json.success).toBe(true);
     expect(json.data.product.status).toBe("draft");
   });

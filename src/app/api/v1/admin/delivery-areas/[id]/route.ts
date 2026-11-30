@@ -1,3 +1,5 @@
+import { revalidateTag } from "next/cache";
+import { PUBLIC_DELIVERY_ZONES_TAG } from "@/features/delivery/service";
 import { apiError, apiSuccess } from "@/lib/api/response";
 import {
   handleAdminApiError,
@@ -34,6 +36,7 @@ export async function PATCH(
 
   try {
     const zone = await updateAdminDeliveryZone(id, parsed.data);
+    revalidateTag(PUBLIC_DELIVERY_ZONES_TAG, { expire: 0 });
     return apiSuccess({ zone }, 200, NO_STORE_HEADERS);
   } catch (error) {
     return handleAdminApiError(error);
@@ -50,6 +53,7 @@ export async function DELETE(
   const { id } = await context.params;
   try {
     await deleteAdminDeliveryZone(id);
+    revalidateTag(PUBLIC_DELIVERY_ZONES_TAG, { expire: 0 });
     return apiSuccess({ deleted: true }, 200, NO_STORE_HEADERS);
   } catch (error) {
     return handleAdminApiError(error);

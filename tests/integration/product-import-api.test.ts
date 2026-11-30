@@ -4,6 +4,8 @@ import { POST as preview } from "@/app/api/v1/admin/import/preview/route";
 import { POST as commit } from "@/app/api/v1/admin/import/commit/route";
 
 const { authorize, rpc } = vi.hoisted(() => ({ authorize: vi.fn(), rpc: vi.fn() }));
+vi.mock("next/cache", () => ({ revalidateTag: vi.fn() }));
+
 vi.mock("@/features/auth/service", () => ({
   NO_STORE_HEADERS: { "Cache-Control": "no-store" },
   requireActiveAdminApi: authorize,

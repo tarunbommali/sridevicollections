@@ -59,6 +59,7 @@ export function AdminNavLinks({
           <Link
             key={item.href}
             href={item.href}
+            prefetch={false}
             onClick={onNavigate}
             aria-current={isActive ? "page" : undefined}
             className={`flex min-h-11 items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-primary ${
@@ -95,6 +96,7 @@ export function AdminMobileNavbar({
         <div className="flex h-16 items-center justify-between gap-3 px-4">
           <Link
             href="/admin"
+            prefetch={false}
             aria-label={`${brand.name} Admin Portal`}
             className="inline-flex min-h-11 min-w-0 items-center gap-2"
           >

@@ -1,3 +1,4 @@
+import { invalidatePublicCatalogue } from "@/features/storefront/catalogue-cache";
 import { apiError, apiSuccess } from "@/lib/api/response";
 import {
   handleAdminApiError,
@@ -31,6 +32,7 @@ export async function PATCH(
 
   try {
     const images = await reorderProductImages(id, parsed.data.imageIds);
+    invalidatePublicCatalogue();
     return apiSuccess({ images }, 200, NO_STORE_HEADERS);
   } catch (error) {
     return handleAdminApiError(error);

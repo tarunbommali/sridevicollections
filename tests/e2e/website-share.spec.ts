@@ -21,9 +21,13 @@ test("uses the same emblem, wordmark and controls across the shopping navbar", a
     await expect(emblem).toBeVisible();
     await expect(wordmark).toBeVisible();
     await expect(page.getByRole("searchbox")).toHaveCount(0);
-    const [searchBox, shareBox, languageBox, emblemBox, wordmarkBox] = await Promise.all(
-      [search, share, language, emblem, wordmark].map((target) => target.boundingBox()),
-    );
+    const targets = [search, share, language, emblem, wordmark];
+    let boxes: Awaited<ReturnType<typeof wordmark.boundingBox>>[] = [];
+    await expect.poll(async () => {
+      boxes = await Promise.all(targets.map((target) => target.boundingBox()));
+      return boxes.every(Boolean);
+    }).toBe(true);
+    const [searchBox, shareBox, languageBox, emblemBox, wordmarkBox] = boxes;
     expect(wordmarkBox!.width).toBe(155);
     expect(emblemBox!.x + emblemBox!.width).toBeLessThan(wordmarkBox!.x);
     expect(emblemBox!.y + emblemBox!.height / 2).toBeCloseTo(wordmarkBox!.y + wordmarkBox!.height / 2, 0);

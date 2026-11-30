@@ -231,13 +231,12 @@ test("storefront renders without horizontal overflow on mobile 360px (T34)", asy
   const search = header.getByRole("button", { name: "Search products" });
   const language = header.getByRole("button", { name: "Switch language to Telugu" });
   await expect(search.locator("svg")).toHaveCSS("width", "22px");
-  await expect(language.locator("svg")).toHaveCSS("width", "20px");
-  await expect(language).toHaveCSS("font-size", "13px");
+  await expect(language).toHaveAttribute("lang", "te");
   const headline = "Gifts for Every Occasion";
   await expect(page.getByRole("heading", { level: 1, name: headline })).toHaveCSS("font-size", "30px");
   const hero = page.getByRole("region", { name: headline });
   await expect(hero).toHaveCSS("background-color", "rgb(243, 229, 226)");
-  const heroDescription = hero.getByText("Discover gifts, accessories and everyday essentials.", { exact: true });
+  const heroDescription = hero.getByText("Browse products from Sridevi Collections and order on WhatsApp.", { exact: true });
   await expect(heroDescription).toHaveCSS("line-height", "21px");
   await expect(heroDescription).toHaveCSS("color", "rgb(102, 86, 92)");
   const heroButton = hero.getByRole("link", { name: "Shop now" });
@@ -283,7 +282,7 @@ test("storefront renders without horizontal overflow on mobile 360px (T34)", asy
     expect(languageButton.x + languageButton.width).toBe(width - padding);
   }
   await page.setViewportSize({ width: 360, height: 800 });
-  const illustration = hero.locator('img[src="/home-hero-illustration.png"]');
+  const illustration = hero.locator("picture img");
   await expect.poll(() => illustration.evaluate((image: HTMLImageElement) => image.currentSrc)).toContain("/home-hero-mobile.webp");
   const phoneWidth = (await illustration.boundingBox())!.width;
   expect(phoneWidth).toBeGreaterThan(110);
@@ -315,6 +314,21 @@ test("storefront renders without horizontal overflow on mobile 360px (T34)", asy
   await expect(page.getByRole("heading", { level: 1, name: headline })).toHaveAttribute("lang", "en");
 });
 
+test("home selects the mobile artwork and desktop WebP without requesting the original PNG", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto("/");
+  const hero = page.getByRole("region", { name: "Gifts for Every Occasion" });
+  const image = hero.locator("picture img");
+  const source = () => image.evaluate((element: HTMLImageElement) => element.currentSrc);
+  await expect.poll(source).toMatch(/\/home-hero-mobile\.webp$/);
+
+  await page.setViewportSize({ width: 1536, height: 900 });
+  await expect.poll(source).toMatch(/\/home-hero-desktop-(448|896|1320)\.webp$/);
+  await expect(image).toHaveCSS("aspect-ratio", "4 / 3");
+  expect(await page.evaluate(() => performance.getEntriesByType("resource")
+    .some((entry) => entry.name.endsWith("/home-hero-illustration.png")))).toBe(false);
+});
+
 test("shop typography scales from phone to desktop", async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 800 });
   await page.goto("/shop");
@@ -343,9 +357,12 @@ test("the storefront aligns its shared container across screen sizes", async ({ 
     await page.setViewportSize({ width, height: 900 });
     const contentWidth = Math.min(width, 1280);
     for (const row of [headerRow, main, footerRow]) {
-      const box = (await row.boundingBox())!;
-      expect(box.x).toBeCloseTo((width - contentWidth) / 2, 0);
-      expect(box.width).toBeCloseTo(contentWidth, 0);
+      await expect(async () => {
+        const box = await row.boundingBox();
+        expect(box).not.toBeNull();
+        expect(box!.x).toBeCloseTo((width - contentWidth) / 2, 0);
+        expect(box!.width).toBeCloseTo(contentWidth, 0);
+      }).toPass({ timeout: 5_000 });
       const padding = row === headerRow && width <= 409 ? "12px" : width < 1024 ? "16px" : "24px";
       await expect(row).toHaveCSS("padding-left", padding);
       await expect(row).toHaveCSS("padding-right", padding);

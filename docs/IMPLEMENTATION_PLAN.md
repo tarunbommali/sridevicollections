@@ -22,3 +22,5 @@ The following areas exist in the repository. Release gates apply separately to e
 4. Obtain owner approval for production changes. Follow the [deployment runbook](DEPLOYMENT.md) and smoke-test the approved target.
 
 The catalogue defaults to 20 products per page. Carts support up to 50 lines, and spreadsheets support up to 5,000 data rows. See [API design](API_DESIGN.md) for limits and the [business rules](BUSINESS_RULES.md) for ordering and inventory behavior.
+
+See the [performance audit](PERFORMANCE_AUDIT.md) for the production-build benchmark, route coverage and follow-up environment checks.

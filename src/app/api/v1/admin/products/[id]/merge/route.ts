@@ -1,3 +1,4 @@
+import { invalidatePublicCatalogue } from "@/features/storefront/catalogue-cache";
 import { z } from "zod";
 import { apiError, apiSuccess } from "@/lib/api/response";
 import { handleAdminApiError, parseJsonBody } from "@/lib/api/route-handler";
@@ -29,6 +30,7 @@ export async function POST(
 
   try {
     const result = await mergeDraftProduct(id, parsed.data);
+    invalidatePublicCatalogue();
     return apiSuccess(result, 200, NO_STORE_HEADERS);
   } catch (error) {
     return handleAdminApiError(error);

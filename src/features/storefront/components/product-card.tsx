@@ -51,7 +51,7 @@ export function ProductCard({ product, eagerImage = false }: ProductCardProps) {
   const { referencePrice, savingsPerUnit, percentOff } = getDisplayDiscount(v.basePrice, v.effectivePrice, v.originalPrice);
 
   return (
-    <article className="flex min-w-0 flex-col overflow-hidden rounded-[10px] border border-border bg-card md:rounded-xl">
+    <article className="relative flex min-w-0 flex-col overflow-hidden rounded-[10px] border border-border bg-card md:rounded-xl">
       <Link href={`/products/${product.slug}`} className="group block" onPointerEnter={(event) => {
         if (product.secondaryImageUrl && event.pointerType === "mouse") setShowAlternate(true);
       }}>

@@ -1,7 +1,7 @@
 import { act, render, screen, within } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import StorefrontHomePage from "@/app/(storefront)/(home)/page";
-import { listPublicCatalogue, listPublicCategories } from "@/features/storefront/service";
+import { listCategoryFallbackImages, listPublicCategories } from "@/features/storefront/service";
 
 vi.mock("@/components/layouts/storefront-shell", () => ({
   StorefrontShell: ({ children }: { children: React.ReactNode }) => <main>{children}</main>,
@@ -10,7 +10,7 @@ vi.mock("@/components/layouts/storefront-shell", () => ({
 vi.mock("@/features/storefront/service", () => ({
   listPublicCategories: vi.fn(),
   getPublicStoreInfo: vi.fn(),
-  listPublicCatalogue: vi.fn(),
+  listCategoryFallbackImages: vi.fn(),
 }));
 
 it("uses configured and product images and shows a placeholder for a category without either", async () => {
@@ -22,10 +22,7 @@ it("uses configured and product images and shows a placeholder for a category wi
     { ...category, id: "2", name: "Gift Items", slug: "gift-items", image_url: null },
     { ...category, id: "3", name: "Home Decor", slug: "home-decor", image_url: null },
   ]);
-  vi.mocked(listPublicCatalogue).mockResolvedValue({
-    items: [{ categorySlug: "gift-items", primaryImageUrl: productImage } as Awaited<ReturnType<typeof listPublicCatalogue>>["items"][number]],
-    total: 1, page: 1, limit: 50, totalPages: 1,
-  });
+  vi.mocked(listCategoryFallbackImages).mockResolvedValue({ "gift-items": productImage });
 
   const page = await StorefrontHomePage();
   await act(async () => { render(page); });
@@ -40,7 +37,7 @@ it("keeps categories visible when the optional product photo lookup fails", asyn
   vi.mocked(listPublicCategories).mockResolvedValue([
     { id: "1", name: "Gift Items", slug: "gift-items", description: null, image_url: null, display_order: 0 },
   ]);
-  vi.mocked(listPublicCatalogue).mockRejectedValue(new Error("Catalogue unavailable"));
+  vi.mocked(listCategoryFallbackImages).mockRejectedValue(new Error("Catalogue unavailable"));
 
   const page = await StorefrontHomePage();
   await act(async () => { render(page); });
@@ -53,7 +50,7 @@ it("lets shoppers open a category while its fallback photo is still loading", as
   vi.mocked(listPublicCategories).mockResolvedValue([
     { id: "1", name: "Gift Items", slug: "gift-items", description: null, image_url: null, display_order: 0 },
   ]);
-  vi.mocked(listPublicCatalogue).mockReturnValue(new Promise(() => {}));
+  vi.mocked(listCategoryFallbackImages).mockReturnValue(new Promise(() => {}));
   render(await StorefrontHomePage());
   expect(screen.getByRole("link", { name: "Gift Items" })).toHaveAttribute("href", "/shop?category=gift-items");
 });

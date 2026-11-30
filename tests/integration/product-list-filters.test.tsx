@@ -63,7 +63,7 @@ it("combines category, status and SKU search and can return to all categories", 
   expect(screen.getByText("No products found.")).toBeVisible();
 });
 
-it("separates Products and Import tabs and exposes Download Excel dropdown", () => {
+it("separates Products and Import tabs and exposes Download Excel dropdown", async () => {
   const products = [
     product({ id: "one", name: "Flower Vase", sku: "SLC-01", category_id: "decor", status: "draft" }),
   ];
@@ -83,7 +83,7 @@ it("separates Products and Import tabs and exposes Download Excel dropdown", () 
   fireEvent.click(screen.getByRole("tab", { name: "Import" }));
   expect(screen.getByRole("tab", { name: "Import" })).toHaveAttribute("aria-selected", "true");
   expect(screen.queryByRole("link", { name: "Flower Vase" })).not.toBeInTheDocument();
-  expect(screen.getByText("Drag and drop your file here")).toBeVisible();
+  expect(await screen.findByText("Drag and drop your file here")).toBeVisible();
 });
 
 it("supports expandable multi-variant rows, compact action menu, column visibility, and server pagination", async () => {

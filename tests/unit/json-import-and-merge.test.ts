@@ -15,6 +15,8 @@ const { authorize, from, rpc } = vi.hoisted(() => ({
   rpc: vi.fn(),
 }));
 
+vi.mock("next/cache", () => ({ revalidateTag: vi.fn() }));
+
 vi.mock("@/features/auth/service", () => ({
   NO_STORE_HEADERS: { "Cache-Control": "no-store" },
   requireActiveAdminApi: authorize,

@@ -1,3 +1,4 @@
+import { invalidatePublicCatalogue } from "@/features/storefront/catalogue-cache";
 import { z } from "zod";
 import { apiError, apiSuccess } from "@/lib/api/response";
 import { handleAdminApiError, parseJsonBody } from "@/lib/api/route-handler";
@@ -44,7 +45,7 @@ export async function POST(request: Request) {
       parsed.data.operationId,
       parsed.data.batchIndex,
     );
-    const result = await runProductImport(parsed.data.rows, batchOperationId, true);
+    const result = await runProductImport(parsed.data.rows, batchOperationId, true).finally(invalidatePublicCatalogue);
     return apiSuccess(
       {
         ...result,

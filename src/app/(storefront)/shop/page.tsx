@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { unstable_rethrow } from "next/navigation";
 import { StorefrontShell } from "@/components/layouts/storefront-shell";
 import { Breadcrumb } from "@/components/shared/breadcrumb";
 import { LocalizedCategoryName, LocalizedText } from "@/components/shared/localized-text";
@@ -7,6 +8,7 @@ import { CategoryTiles } from "@/features/storefront/components/mobile-shopping"
 import { readShopQuery } from "@/features/storefront/shop-filters";
 import {
   getPublicStoreInfo,
+  listCategoryFallbackImages,
   listPublicCatalogue,
   listPublicCategories,
 } from "@/features/storefront/service";
@@ -50,7 +52,7 @@ export default async function ShopPage({
       {browsingCategories && (
         <div className="md:hidden">
           <Suspense fallback={<CategoryTiles hideHeading categories={categoryRows} />}>
-            <ShopCategories catalogue={catalogue} categories={categoryRows} />
+            <ShopCategories categories={categoryRows} />
           </Suspense>
         </div>
       )}
@@ -61,15 +63,12 @@ export default async function ShopPage({
   );
 }
 
-async function ShopCategories({ catalogue, categories }: {
-  catalogue: ReturnType<typeof listPublicCatalogue>;
+async function ShopCategories({ categories }: {
   categories: Awaited<ReturnType<typeof listPublicCategories>>;
 }) {
-  if (categories.every((category) => Boolean(category.image_url))) {
-    return <CategoryTiles hideHeading categories={categories} />;
-  }
-  const result = await catalogue;
-  return <CategoryTiles hideHeading categories={categories} images={Object.fromEntries(
-    result.items.flatMap((item) => item.primaryImageUrl ? [[item.categorySlug, item.primaryImageUrl]] : []),
-  )} />;
+  const images = await listCategoryFallbackImages(categories).catch((error: unknown) => {
+    unstable_rethrow(error);
+    return {};
+  });
+  return <CategoryTiles hideHeading categories={categories} images={images} />;
 }

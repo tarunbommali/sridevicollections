@@ -1,3 +1,4 @@
+import { invalidatePublicCatalogue } from "@/features/storefront/catalogue-cache";
 import { apiError, apiSuccess } from "@/lib/api/response";
 import {
   handleAdminApiError,
@@ -27,6 +28,7 @@ export async function POST(request: Request) {
 
   try {
     const movements = await adjustVariantStock(parsed.data);
+    invalidatePublicCatalogue();
     return apiSuccess({ movements }, 200, NO_STORE_HEADERS);
   } catch (error) {
     return handleAdminApiError(error);

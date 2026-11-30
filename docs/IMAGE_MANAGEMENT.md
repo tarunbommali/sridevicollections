@@ -19,6 +19,8 @@ Branding → Category Thumbnails prepares a copyable square image prompt for an 
 
 ## Storefront delivery
 
+Home serves 448, 896 and 1320 px desktop WebP candidates based on the rendered slot and pixel density. The mobile breakpoint keeps its dedicated artwork. Category links and placeholders render while automatic product thumbnails load.
+
 Cards render square white frames with `object-contain`. Versioned Cloudinary product URLs use 240, 360, 540 and 720 px responsive candidates with automatic format and quality. The first shop product image loads eagerly and offscreen cards load lazily. Alternate card images load on mouse hover. A failed transformed URL falls back to the original source, then to a placeholder if needed.
 
 Product detail photos keep the original source and use the full frame without inner padding or cropping. At desktop widths, the square photos stack in a gallery capped at 520 px. At smaller widths, photos fill the content width. Swipe or use arrow keys when multiple photos are available. Position dots appear below the image.

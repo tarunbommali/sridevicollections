@@ -6,6 +6,7 @@ import type { Database } from "@/types/database.types";
 
 export type DeliveryZoneRow =
   Database["public"]["Tables"]["delivery_zones"]["Row"];
+export const PUBLIC_DELIVERY_ZONES_TAG = "public-delivery-zones";
 
 export interface DeliveryCalculationResult {
   eligible: boolean;
@@ -97,7 +98,7 @@ export async function listPublicDeliveryZones(): Promise<DeliveryZoneRow[]> {
 async function readCachedDeliveryZones(): Promise<DeliveryZoneRow[]> {
   "use cache";
   cacheLife({ stale: 30, revalidate: 60, expire: 300 });
-  cacheTag("public-delivery-zones");
+    cacheTag(PUBLIC_DELIVERY_ZONES_TAG);
   const supabase = createPublicClient();
   const { data, error } = await supabase
     .from("delivery_zones")

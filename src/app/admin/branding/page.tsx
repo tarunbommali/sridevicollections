@@ -1,7 +1,8 @@
 import { requireActiveAdmin } from "@/features/auth/service";
 import { getAdminStoreSettings } from "@/features/settings/service";
 import { listAdminCategories } from "@/features/categories/service";
-import { listAdminProducts } from "@/features/products/service";
+import { createClient } from "@/lib/server";
+import { readAllPages } from "@/lib/supabase/pagination";
 import { storefront } from "@/config/storefront";
 import { AdminShell } from "@/components/layouts/admin-shell";
 import { AdminPageHeader } from "@/components/layouts/admin-page-header";
@@ -11,11 +12,16 @@ import { DEFAULT_STOREFRONT_URL } from "@/features/branding/constants";
 export const instant = false;
 
 export default async function AdminBrandingPage() {
-  const [{ user, profile }, settings, categories, products] = await Promise.all([
-    requireActiveAdmin(),
+  const { user, profile } = await requireActiveAdmin();
+  const db = await createClient();
+  const [settings, categories, products] = await Promise.all([
     getAdminStoreSettings().catch(() => null),
     listAdminCategories().catch(() => []),
-    listAdminProducts().catch(() => []),
+    readAllPages((start, end) => db.from("products")
+      .select("id,name,sku,category_id")
+      .order("updated_at", { ascending: false })
+      .order("id")
+      .range(start, end), "Failed to load branding products.").catch(() => []),
   ]);
 
   const configuredAppUrl = process.env.NEXT_PUBLIC_APP_URL;
@@ -48,12 +54,7 @@ export default async function AdminBrandingPage() {
         <BrandingStudio
           storeInfo={storeInfo}
           categories={categories.map((c) => ({ id: c.id, name: c.name }))}
-          products={products.map((p) => ({
-            id: p.id,
-            name: p.name,
-            sku: p.sku,
-            category_id: p.category_id,
-          }))}
+          products={products}
         />
       </div>
     </AdminShell>

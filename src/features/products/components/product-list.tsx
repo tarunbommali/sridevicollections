@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import { useEffect, useRef, useState } from "react";
 import {
   ChevronDown,
@@ -18,7 +19,6 @@ import { Breadcrumb } from "@/components/shared/breadcrumb";
 import { FilterBottomSheet, FilterChip, FilterOptionList } from "@/components/shared/filter-bottom-sheet";
 import { Button } from "@/components/ui/button";
 import { TablePagination } from "@/components/shared/table-pagination";
-import { ProductImport } from "./product-import";
 import { ProductRowActions } from "./product-row-actions";
 import { ProductMergeDialog } from "./product-merge-dialog";
 import { ProductConvertVariantDialog } from "./product-convert-variant-dialog";
@@ -26,6 +26,10 @@ import type { CategoryRow } from "@/features/categories/service";
 import type { ProductWithVariants, VariantRow } from "@/features/products/service";
 import type { ProductStatusAction } from "@/features/products/schemas";
 import { cn } from "@/lib/utils";
+
+const ProductImport = dynamic(() => import("./product-import").then((module) => module.ProductImport), {
+  loading: () => <p role="status" className="text-sm text-muted-foreground">Loading import tools…</p>,
+});
 
 interface ProductListProps {
   initialProducts: ProductWithVariants[];

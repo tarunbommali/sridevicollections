@@ -18,17 +18,11 @@ export default async function AdminEditProductPage({
   const { user, profile } = await requireActiveAdmin();
   const { id } = await params;
 
-  let product;
-  try {
-    product = await getAdminProductById(id);
-  } catch (error) {
-    if (isAppError(error) && error.status === 404) {
-      notFound();
-    }
-    throw error;
-  }
-
-  const [categories, images] = await Promise.all([
+  const [product, categories, images] = await Promise.all([
+    getAdminProductById(id).catch((error: unknown) => {
+      if (isAppError(error) && error.status === 404) notFound();
+      throw error;
+    }),
     listAdminCategories(),
     listProductImages(id),
   ]);

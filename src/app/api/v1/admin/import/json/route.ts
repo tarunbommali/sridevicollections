@@ -1,3 +1,4 @@
+import { invalidatePublicCatalogue } from "@/features/storefront/catalogue-cache";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { apiError, apiSuccess } from "@/lib/api/response";
@@ -49,7 +50,7 @@ export async function POST(request: Request) {
       );
     }
 
-    const result = await commitJsonProducts(parsed.data.items, parsed.data.operationId);
+    const result = await commitJsonProducts(parsed.data.items, parsed.data.operationId).finally(invalidatePublicCatalogue);
     return apiSuccess(result, 200, NO_STORE_HEADERS);
   } catch (error) {
     return handleAdminApiError(error);

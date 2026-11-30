@@ -25,10 +25,12 @@ export function HomeHero() {
         <picture className="min-w-0 md:col-start-1 md:row-start-1">
           <source media="(max-width: 767px)" srcSet="/home-hero-mobile.webp" width={480} height={358} />
           <img
-            src="/home-hero-illustration.png"
+            src="/home-hero-desktop-448.webp"
+            srcSet="/home-hero-desktop-448.webp 448w, /home-hero-desktop-896.webp 896w, /home-hero-desktop-1320.webp 1320w"
+            sizes="(min-width: 1280px) 432px, (min-width: 1024px) 384px, 288px"
             alt=""
-            width={1774}
-            height={887}
+            width={448}
+            height={336}
             fetchPriority="high"
             className="mx-auto h-auto w-full max-w-full md:aspect-[4/3] md:object-cover md:object-left"
           />

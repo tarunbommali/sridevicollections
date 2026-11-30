@@ -44,7 +44,7 @@ export async function updateAdminStoreSettings(
   adminId: string,
 ): Promise<StoreSettingsRow> {
   const supabase = await createClient();
-  const current = await getAdminStoreSettings();
+  const current = input.whatsappNumber === undefined ? null : await getAdminStoreSettings();
 
   const patch: Database["public"]["Tables"]["store_settings"]["Update"] = {};
   if (input.whatsappNumber !== undefined) {
@@ -106,7 +106,7 @@ export async function updateAdminStoreSettings(
   }
 
   if (
-    input.whatsappNumber !== undefined &&
+    current &&
     current.whatsapp_number !== data.whatsapp_number
   ) {
     await supabase.from("admin_audit_logs").insert({

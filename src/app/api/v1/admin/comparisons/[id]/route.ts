@@ -1,3 +1,4 @@
+import { invalidatePublicCatalogue } from "@/features/storefront/catalogue-cache";
 import { apiError, apiSuccess } from "@/lib/api/response";
 import {
   handleAdminApiError,
@@ -34,6 +35,7 @@ export async function PATCH(
 
   try {
     const comparison = await updateProductComparison(id, parsed.data);
+    invalidatePublicCatalogue();
     return apiSuccess({ comparison }, 200, NO_STORE_HEADERS);
   } catch (error) {
     return handleAdminApiError(error);
@@ -50,6 +52,7 @@ export async function DELETE(
   const { id } = await context.params;
   try {
     await deleteProductComparison(id);
+    invalidatePublicCatalogue();
     return apiSuccess({ deleted: true }, 200, NO_STORE_HEADERS);
   } catch (error) {
     return handleAdminApiError(error);

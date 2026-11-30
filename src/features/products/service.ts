@@ -157,45 +157,35 @@ export async function listAdminProductsPage(filters?: {
   const from = (page - 1) * pageSize;
   const to = from + pageSize - 1;
 
-  let query = supabase
-    .from("products")
-    .select("*", { count: "exact" })
-    .order("updated_at", { ascending: false })
-    .order("id", { ascending: true });
-
-  if (filters?.status) {
-    query = query.eq("status", filters.status);
-  }
-  if (filters?.categoryId) {
-    query = query.eq("category_id", filters.categoryId);
-  }
   const rawTerm = filters?.search?.trim().replace(/[,()]/g, "") ?? "";
   const term = rawTerm.replace(/[\\%_]/g, "\\$&");
+  const pattern = `%${term}%`;
+  const query = supabase
+    .from("products")
+    .select(term ? "*, variants:product_variants(*), matching_variants:product_variants()" : "*, variants:product_variants(*)", { count: "exact" })
+    .order("updated_at", { ascending: false })
+    .order("id")
+    .order("is_default", { referencedTable: "variants", ascending: false })
+    .order("created_at", { referencedTable: "variants" })
+    .order("id", { referencedTable: "variants" });
+
+  if (filters?.status) query.eq("status", filters.status);
+  if (filters?.categoryId) query.eq("category_id", filters.categoryId);
   if (term) {
-    const { data: variantMatches } = await supabase
-      .from("product_variants")
-      .select("product_id")
-      .ilike("sku", `%${term}%`)
-      .limit(200);
-    const matchedIds = Array.from(
-      new Set((variantMatches ?? []).map((v) => v.product_id)),
-    );
-    const clauses = [`name.ilike.%${term}%`, `sku.ilike.%${term}%`];
-    if (matchedIds.length > 0) {
-      clauses.push(`id.in.(${matchedIds.join(",")})`);
-    }
-    query = query.or(clauses.join(","));
+    const quotedPattern = JSON.stringify(pattern);
+    query.ilike("matching_variants.sku", pattern)
+      .or(`name.ilike.${quotedPattern},sku.ilike.${quotedPattern},matching_variants.not.is.null`);
   }
 
-  const { data: products, count, error } = await query.range(from, to);
+  const { data: products, count, error } = await query.range(from, to)
+    .overrideTypes<ProductWithVariants[], { merge: false }>();
   if (error) {
     throw new AppError("DB_ERROR", "Failed to load products.", 500);
   }
 
-  const hydrated = await hydrateProductVariants(supabase, products ?? []);
   return {
-    products: hydrated,
-    total: count ?? hydrated.length,
+    products: products ?? [],
+    total: count ?? products?.length ?? 0,
     page,
     pageSize,
   };
@@ -238,8 +228,11 @@ export async function getAdminProductById(
   const supabase = await createClient();
   const { data: product, error } = await supabase
     .from("products")
-    .select("*")
+    .select("*, variants:product_variants(*)")
     .eq("id", id)
+    .order("is_default", { referencedTable: "variants", ascending: false })
+    .order("created_at", { referencedTable: "variants" })
+    .order("id", { referencedTable: "variants" })
     .maybeSingle();
 
   if (error) {
@@ -249,21 +242,7 @@ export async function getAdminProductById(
     throw new AppError("NOT_FOUND", "Product not found.", 404);
   }
 
-  const { data: variants, error: variantsError } = await supabase
-    .from("product_variants")
-    .select("*")
-    .eq("product_id", id)
-    .order("is_default", { ascending: false })
-    .order("created_at", { ascending: true });
-
-  if (variantsError) {
-    throw new AppError("DB_ERROR", "Failed to load product variants.", 500);
-  }
-
-  return {
-    ...product,
-    variants: variants ?? [],
-  };
+  return product;
 }
 
 export async function createAdminProduct(

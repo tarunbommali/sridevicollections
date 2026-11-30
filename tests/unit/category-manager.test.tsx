@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { CategoryManager } from "@/features/categories/components/category-manager";
 import { createCategorySchema, updateCategorySchema } from "@/features/categories/schemas";
@@ -106,7 +106,7 @@ it("previews a selected image, uploads it only on save and releases the preview"
   const form = fetch.mock.calls[0][1].body as FormData;
   expect(form.get("thumbnail")).toMatchObject({ name: "thumbnail.webp", type: "image/webp" });
   expect(JSON.parse(String(form.get("fields")))).toEqual({ name: category.name, displayOrder: 12, description: category.description });
-  expect(revokeObjectURL).toHaveBeenCalledWith("blob:thumbnail-preview");
+  await waitFor(() => expect(revokeObjectURL).toHaveBeenCalledWith("blob:thumbnail-preview"));
 });
 
 it("shows a small thumbnail or placeholder image beside each category name in the table", () => {

@@ -1,3 +1,4 @@
+import { invalidatePublicCatalogue } from "@/features/storefront/catalogue-cache";
 import { apiError, apiSuccess } from "@/lib/api/response";
 import {
   handleAdminApiError,
@@ -35,6 +36,7 @@ export async function PATCH(
       parsed.data.action,
       auth.profile.id,
     );
+    invalidatePublicCatalogue();
     return apiSuccess({ product }, 200, NO_STORE_HEADERS);
   } catch (error) {
     return handleAdminApiError(error);
