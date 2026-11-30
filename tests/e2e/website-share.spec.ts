@@ -53,7 +53,7 @@ test("uses native sharing with one canonical URL and handles cancellation silent
   await page.goto("/");
   await page.getByRole("button", { name: "Share Sridevi Collections" }).click();
   const dialog = page.getByRole("dialog", { name: "Share Sridevi Collections" });
-  await dialog.getByRole("button", { name: "Share website" }).click();
+  await expect.poll(() => page.evaluate(() => sessionStorage.getItem("share-data"))).toBeTruthy();
   await expect(dialog).toBeHidden();
   const data = await page.evaluate(() => JSON.parse(sessionStorage.getItem("share-data")!));
   expect(data.url).toBe("https://sridevicollection.vercel.app/");

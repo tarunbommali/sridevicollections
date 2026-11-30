@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { catalogueQuerySchema } from "@/features/storefront/schemas";
 import {
@@ -42,6 +42,19 @@ it("keeps a category link usable when its thumbnail fails to load", () => {
 
   rerender(<CategoryTiles categories={[{ ...category, image_url: "/new.jpg" }]} />);
   expect(tile.querySelector("img")).toHaveProperty("src", new URL("/new.jpg", window.location.href).href);
+});
+
+it("requests a responsive category photo and retries the original if resizing fails", () => {
+  const original = "https://res.cloudinary.com/shop/image/upload/v1/category.jpg";
+  render(<CategoryTiles categories={[{ id: "1", name: "Gifts", slug: "gifts", image_url: original }]} />);
+  const tile = screen.getByRole("link", { name: "Gifts" });
+  const image = within(tile).getByRole("presentation");
+  expect(image.getAttribute("srcset")).toContain("w_240/f_auto/q_auto/v1/category.jpg 240w");
+  fireEvent.error(image);
+  expect(image).not.toHaveAttribute("srcset");
+  expect(image).toHaveAttribute("src", original);
+  fireEvent.error(image);
+  expect(tile.querySelector("img")).toBeNull();
 });
 
 it("shows the same default variant price and expiry on the catalogue and detail page", async () => {

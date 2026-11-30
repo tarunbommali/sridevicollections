@@ -2,7 +2,7 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, it } from "vitest";
 import StorefrontLayout from "@/app/(storefront)/layout";
 import { CART_STORAGE_KEY, useCart } from "@/features/cart/cart-context";
-import { CartIconCount } from "@/features/cart/components/cart-icon-count";
+
 import { ProductCard } from "@/features/storefront/components/product-card";
 import type { PublicProductCardItem, PublicVariantProjection } from "@/features/storefront/service";
 
@@ -39,14 +39,14 @@ it("adds one selected variant per tap and counts distinct products in the badge"
   const clip = { ...small, id: "clip", name: "Standard" };
   render(
     <StorefrontLayout>
-      <a href="/cart">Cart<CartIconCount /></a>
+
       <ProductCard product={product} />
       <ProductCard product={{ ...product, id: "clip", name: "Hair Clip", slug: "hair-clip", defaultVariant: clip, variants: [clip] }} />
       <CartActions />
     </StorefrontLayout>,
   );
 
-  expect(screen.getByRole("link", { name: /Cart\s*\(1 item\)/ })).toBeVisible();
+  expect(screen.getByRole("link", { name: /\(1 item\).*Cart/ })).toBeVisible();
   const [bangles, hairClip] = screen.getAllByRole("article");
   fireEvent.change(within(bangles).getByLabelText("Variant for Bangles"), { target: { value: "b" } });
   expect(within(bangles).queryByRole("group", { name: "Quantity for Bangles" })).toBeNull();
@@ -62,14 +62,14 @@ it("adds one selected variant per tap and counts distinct products in the badge"
   const atStockLimit = within(bangles).getByRole("button", { name: "In cart" });
   expect(atStockLimit).toBeDisabled();
   expect(atStockLimit.querySelector("svg")).toHaveClass("lucide-shopping-cart");
-  expect(screen.getByRole("link", { name: /Cart\s*\(1 item\)/ })).toBeVisible();
+  expect(screen.getByRole("link", { name: /\(1 item\).*Cart/ })).toBeVisible();
   expect(JSON.parse(localStorage.getItem(CART_STORAGE_KEY)!)).toMatchObject({
     items: [{ variantId: "a", quantity: 3 }, { variantId: "b", quantity: 2 }],
   });
   fireEvent.click(within(hairClip).getByRole("button", { name: "Add Hair Clip to cart" }));
-  expect(screen.getByRole("link", { name: /Cart\s*\(2 items\)/ })).toBeVisible();
+  expect(screen.getByRole("link", { name: /\(2 items\).*Cart/ })).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "Change quantity" }));
-  expect(screen.getByRole("link", { name: /Cart\s*\(2 items\)/ })).toBeVisible();
+  expect(screen.getByRole("link", { name: /\(2 items\).*Cart/ })).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "Clear cart" }));
   expect(screen.getByRole("link", { name: "Cart" })).toBeVisible();
 });

@@ -1,5 +1,19 @@
 import { expect, test } from "@playwright/test";
 
+test("mobile bottom navigation stays mounted across shopping pages", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  const navigation = page.getByRole("navigation", { name: "Customer mobile navigation" });
+  const original = await navigation.elementHandle();
+  for (const [label, url] of [["Shop", "/shop"], ["Categories", "/shop?view=categories"], ["Cart", "/cart"], ["Home", "/"]]) {
+    const link = navigation.getByRole("link", { name: label, exact: true });
+    await link.click();
+    await expect(page).toHaveURL(url);
+    await expect(link).toHaveAttribute("aria-current", "page");
+    expect(await original.evaluate((element) => element.isConnected)).toBe(true);
+  }
+});
+
 test("announcement stays above the navbar and dismissal survives refresh", async ({ page }) => {
   await page.route("**/api/v1/announcement", (route) => route.fulfill({ json: {
     success: true, data: { announcement: {
@@ -42,6 +56,8 @@ test("mobile search focuses, groups thumbnail suggestions, and returns focus on 
   const wordmark = header.getByRole("link", { name: /^Sridevi Collections, / });
   const trigger = header.getByRole("button", { name: "Search products" });
   const language = header.getByRole("button", { name: "Switch language to Telugu" });
+  // The loading header is replaced when the storefront's location strip appears.
+  await expect(page.getByRole("region", { name: "View store location and pickup details" })).toBeVisible();
   for (const width of [320, 360, 430]) {
     await page.setViewportSize({ width, height: 800 });
     const brandBox = (await wordmark.boundingBox())!;
@@ -190,7 +206,7 @@ test("storefront renders without horizontal overflow on mobile 360px (T34)", asy
   const wordmarkText = await wordmarkImage.boundingBox();
   expect(wordmarkText!.width / wordmarkText!.height).toBeCloseTo(180 / 55, 2);
   expect(logoFrame!.y + logoFrame!.height / 2).toBeCloseTo(wordmarkText!.y + wordmarkText!.height / 2, 0);
-  await expect(page.locator('link[rel="icon"]')).toHaveAttribute("href", "/main-logo.png");
+  await expect(page.locator('link[rel="icon"]')).toHaveAttribute("href", "/store-icon-64.png");
   const footer = page.getByRole("contentinfo");
   const bottomMenu = page.getByRole("navigation", { name: "Customer mobile navigation" });
   await expect(bottomMenu.getByRole("link", { name: "Categories", exact: true })).toHaveAttribute("href", "/shop?view=categories");
@@ -439,7 +455,7 @@ test("mobile shopping navigation fits 320–430px in English and Telugu", async 
   test.setTimeout(60_000);
   await page.setViewportSize({ width: 320, height: 812 });
   await page.goto("/shop");
-  await expect(page.locator("#catalogue")).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole("main").locator("#catalogue:visible")).toBeVisible({ timeout: 20_000 });
   const nav = page.getByRole("navigation", { name: "Customer mobile navigation" });
   const header = page.getByRole("banner");
   for (const locale of ["en", "te"]) {

@@ -4,7 +4,7 @@ Product images use signed direct browser uploads to Cloudinary and authenticated
 
 ## Product image flow
 
-1. Select a JPEG, PNG or WebP file up to 20 MiB. The browser canvas preserves proportions, avoids upscaling and caps the longest edge at 1200 px. It re-encodes at quality 0.8, with a 1 MiB output limit. Re-encoding removes the original metadata.
+1. Select a JPEG, PNG or WebP file up to 20 MiB. Before upload, the browser removes original metadata and fits the image within 1200 px on its longest edge, preserving proportions and avoiding upscaling. It uses lossless PNG for PNG inputs that fit the 1 MiB limit, or for other photos when that also saves space. Otherwise it tries quality settings from 0.95 down to 0.80 and uses the first that fits. PNG and WebP inputs retain transparency.
 2. Request a short-lived upload signature for the product, or a replacement signature for an existing image. Upload the processed file directly to Cloudinary.
 3. Register the returned asset with the product. The server verifies the upload session, expected public ID, asset ID and media constraints using Cloudinary metadata. Registration enforces the four-image limit and handles retries.
 4. Replacement attaches the verified asset before queuing the previous asset for cleanup. Removing the primary photo promotes another image when available. Archiving preserves images and history.

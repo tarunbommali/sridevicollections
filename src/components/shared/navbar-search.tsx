@@ -75,7 +75,7 @@ function resolveCachedSuggestions(normalizedTerm: string): {
 function SuggestionThumbnail({ src }: { src: string | null }) {
   return <span className="relative grid size-12 shrink-0 place-items-center overflow-hidden rounded-lg bg-secondary text-primary">
     <ImageIcon aria-hidden="true" className="size-5" />
-    {src && <CatalogueImage key={src} src={src} alt="" className="absolute inset-0 size-full bg-card object-cover" />}
+    {src && <CatalogueImage key={src} src={src} alt="" sizes="48px" className="absolute inset-0 size-full bg-card object-cover" />}
   </span>;
 }
 

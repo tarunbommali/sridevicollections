@@ -8,13 +8,15 @@ const ALLOWED_INPUT_TYPES = new Set([
   "image/webp",
 ]);
 
-/**
- * Validates raw file type/size (rejecting SVG, executables, and >20 MB files)
- * and compresses/resizes to <= 1200px, quality 0.8, EXIF-stripped via Canvas.
- */
+type UploadMime = "image/jpeg" | "image/png" | "image/webp";
+
+function encode(canvas: HTMLCanvasElement, type: UploadMime, quality?: number) {
+  return new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, type, quality));
+}
+
 export async function compressImageForUpload(file: File): Promise<{
   blob: Blob;
-  mimeType: "image/jpeg" | "image/webp" | "image/png";
+  mimeType: UploadMime;
   width: number;
   height: number;
 }> {
@@ -45,27 +47,33 @@ export async function compressImageForUpload(file: File): Promise<{
     throw new Error("Canvas 2D context unavailable.");
   }
 
-  ctx.drawImage(bitmap, 0, 0, targetWidth, targetHeight);
-  bitmap.close();
-
-  const outputType: "image/webp" | "image/jpeg" =
-    file.type === "image/png" ? "image/webp" : "image/jpeg";
-
-  const blob = await new Promise<Blob | null>((resolve) =>
-    canvas.toBlob(resolve, outputType, 0.8),
-  );
-
-  if (!blob) {
-    throw new Error("Failed to compress image.");
-  }
-  if (blob.size > MAX_PROCESSED_BYTES) {
-    throw new Error("Compressed image exceeds the 1 MB limit.");
+  try {
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(bitmap, 0, 0, targetWidth, targetHeight);
+  } finally {
+    bitmap.close();
   }
 
-  return {
-    blob,
-    mimeType: outputType,
-    width: targetWidth,
-    height: targetHeight,
-  };
+  const dimensions = { width: targetWidth, height: targetHeight };
+  // Keep sharp edges and transparency lossless when the PNG fits the upload budget.
+  const png = await encode(canvas, "image/png");
+  const lossless = png?.type === "image/png" && png.size <= MAX_PROCESSED_BYTES
+    ? { ...dimensions, blob: png, mimeType: "image/png" as const }
+    : null;
+  if (lossless && (file.type === "image/png" || lossless.blob.size <= file.size)) {
+    return lossless;
+  }
+
+  const type = file.type === "image/jpeg" ? "image/jpeg" : "image/webp";
+  for (const quality of [0.95, 0.9, 0.85, 0.8]) {
+    const blob = await encode(canvas, type, quality);
+    if (!blob || blob.type !== type) break;
+    if (blob.size <= MAX_PROCESSED_BYTES) {
+      if (lossless && lossless.blob.size <= blob.size) return lossless;
+      return { ...dimensions, blob, mimeType: type };
+    }
+  }
+  // Browsers without a WebP encoder can still produce a valid transparent PNG.
+  if (lossless) return lossless;
+  throw new Error("Could not fit this photo within 1 MB. Try cropping it before uploading.");
 }

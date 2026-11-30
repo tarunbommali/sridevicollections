@@ -41,7 +41,6 @@ export default async function ShopPage({
       location={store?.address}
       whatsappNumber={store?.whatsapp_number}
       showFooter={false}
-      browsingCategories={browsingCategories}
       searchQuery={query.search}
     >
       <Breadcrumb items={browsingCategories || category

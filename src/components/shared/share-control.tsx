@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { buildWhatsAppUrl } from "@/features/whatsapp/message";
@@ -16,8 +16,13 @@ export function ShareControl({ label, getData, children }: {
   const { websiteShare: copy } = getDictionary(useLocale());
   const titleId = useId();
   const dialog = useRef<HTMLDialogElement>(null);
+  const [fallbackOpen, setFallbackOpen] = useState(false);
   const [feedback, setFeedback] = useState<"copied" | "manual">();
   const [manualText, setManualText] = useState("");
+
+  useEffect(() => {
+    if (fallbackOpen) dialog.current?.showModal();
+  }, [fallbackOpen]);
 
   function message() {
     const { text, url } = getData();
@@ -26,7 +31,7 @@ export function ShareControl({ label, getData, children }: {
 
   function openFallback() {
     setFeedback(undefined);
-    dialog.current?.showModal();
+    setFallbackOpen(true);
   }
 
   async function share() {
@@ -55,7 +60,7 @@ export function ShareControl({ label, getData, children }: {
 
   return <>
     {children(share)}
-    <dialog ref={dialog} aria-labelledby={titleId}
+    {fallbackOpen && <dialog ref={dialog} aria-labelledby={titleId} onClose={() => setFallbackOpen(false)}
       className="fixed inset-0 m-auto max-h-[calc(100dvh-1.5rem)] w-[calc(100%-1.5rem)] max-w-sm overflow-y-auto rounded-xl border border-border bg-card p-4 text-foreground backdrop:bg-overlay/40">
       <header className="mb-2 flex items-center justify-between gap-2">
         <h2 id={titleId} className="font-semibold">{label}</h2>
@@ -76,6 +81,6 @@ export function ShareControl({ label, getData, children }: {
             className="mt-1 block w-full rounded-md border border-border p-2" />
         </label>}
       </div>
-    </dialog>
+    </dialog>}
   </>;
 }

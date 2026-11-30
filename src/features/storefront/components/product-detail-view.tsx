@@ -150,6 +150,7 @@ export function ProductDetailView({
                       alt={img.altText ?? product.name}
                       fallback={productLabels.noImageAvailable}
                       loading={index > 0 ? "lazy" : undefined}
+                      sizes="(min-width: 1024px) 520px, 100vw"
                       className="h-full w-full object-contain"
                     />
                   </div>
@@ -184,7 +185,7 @@ export function ProductDetailView({
                   <Share2 aria-hidden="true" />
                 </Button>
               )}</ShareControl>
-              <h1 className="col-start-1 text-[clamp(1.125rem,1rem_+_0.8vw,1.375rem)] leading-[1.25] font-semibold tracking-tight wrap-anywhere text-foreground lg:text-[22px] xl:text-[24px]">
+              <h1 className="col-start-1 text-[clamp(1.375rem,1.125rem_+_1.4vw,1.75rem)] leading-[1.25] font-semibold tracking-tight wrap-anywhere text-foreground lg:text-[28px] xl:text-[32px]">
                 {product.name}
               </h1>
               {product.brand ? (

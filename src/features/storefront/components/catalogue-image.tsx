@@ -21,7 +21,7 @@ export function CatalogueImage({ src, alt, className, fallback, loading, sizes }
 
   const upload = /^(https:\/\/res\.cloudinary\.com\/[^/]+\/image\/upload\/)(v\d+\/.+)$/.exec(src);
   const srcSet = sizes && upload && !useOriginal
-    ? [240, 360, 540, 720].map((width) =>
+    ? [240, 360, 540, 720, 1080, 1440].map((width) =>
       `${upload[1]}c_scale,w_${width}/f_auto/q_auto/${upload[2]} ${width}w`,
     ).join(", ")
     : undefined;

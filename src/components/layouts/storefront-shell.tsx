@@ -1,5 +1,4 @@
 import { brand } from "@/lib/brand";
-import { Suspense } from "react";
 import Image, { getImageProps } from "next/image";
 import Link from "next/link";
 import { MapPin, Navigation } from "lucide-react";
@@ -7,7 +6,6 @@ import mainLogo from "../../../public/main-logo.png";
 import mobileLogo from "../../../public/main-logo-mobile.png";
 import { FooterStoreMap } from "./footer-store-map";
 import { StorefrontDesktopNav } from "./storefront-desktop-nav";
-import { MobileShoppingNav } from "@/features/storefront/components/mobile-shopping";
 import { WebsiteShareButton } from "@/features/storefront/components/website-share-button";
 import { LanguageSwitcher } from "@/components/shared/language-switcher";
 import { LocalizedText } from "@/components/shared/localized-text";
@@ -23,7 +21,6 @@ interface StorefrontShellProps {
   whatsappNumber?: string | null;
   showFooter?: boolean;
   showSearch?: boolean;
-  browsingCategories?: boolean;
   searchQuery?: string;
   topStrip?: React.ReactNode;
   children: React.ReactNode;
@@ -38,7 +35,6 @@ export function StorefrontShell({
   whatsappNumber,
   showFooter = true,
   showSearch = true,
-  browsingCategories = false,
   searchQuery,
   topStrip,
   children,
@@ -53,7 +49,7 @@ export function StorefrontShell({
     : null;
 
   return (
-    <div className={`storefront min-h-screen bg-background [--mobile-nav-height:calc(64px+env(safe-area-inset-bottom))] ${showFooter ? "" : "pb-[var(--mobile-nav-height)] md:pb-0"}`}>
+    <div className={`storefront min-h-screen bg-background ${showFooter ? "" : "pb-[var(--mobile-nav-height)] md:pb-0"}`}>
       <header className="sticky top-0 z-20 border-b border-border bg-card backdrop-blur">
         <div className="storefront-container grid h-16 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 max-[410px]:px-3 max-[363px]:h-auto max-[363px]:gap-y-0 max-[363px]:py-1 md:h-20 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] md:gap-4">
           <Link href="/" aria-label={brand.name + ", " + location} className="col-start-1 row-start-1 inline-flex min-h-11 w-max max-w-full items-center gap-2 max-[363px]:col-span-2 md:gap-3">
@@ -142,9 +138,6 @@ export function StorefrontShell({
         </footer>
       )}
 
-      <Suspense fallback={null}>
-        <MobileShoppingNav browsingCategories={browsingCategories} />
-      </Suspense>
     </div>
   );
 }

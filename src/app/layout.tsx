@@ -8,7 +8,7 @@ export const viewport: Viewport = { viewportFit: "cover" };
 export const metadata: Metadata = {
   title: `${brand.name} | Govindapuram, Srikakulam, Andhra Pradesh 532218`,
   applicationName: brand.shortName,
-  icons: { icon: { url: "/main-logo.png", type: "image/png" } },
+  icons: { icon: { url: "/store-icon-64.png", sizes: "64x64", type: "image/png" } },
   description:
     `Mobile-first local retail catalogue with WhatsApp ordering for ${brand.name}, 
     Govindapuram, Srikakulam, Andhra Pradesh 532218.`,

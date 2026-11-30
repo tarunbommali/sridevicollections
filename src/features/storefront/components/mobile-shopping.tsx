@@ -1,9 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import Image from "next/image";
+import { CatalogueImage } from "./catalogue-image";
 import { usePathname, useSearchParams } from "next/navigation";
-import { useState } from "react";
+import { use } from "react";
 import { Grid2X2, Home, ImageIcon, Store } from "lucide-react";
 import { getDictionary, useLocale } from "@/components/shared/language-switcher";
 import { CartIconCount } from "@/features/cart/components/cart-icon-count";
@@ -17,27 +17,16 @@ export function BrowseShopLabel() {
 }
 
 function CategoryTile({ slug, name, image }: { slug: string; name: string; image?: string }) {
-  const [failedImage, setFailedImage] = useState<string>();
-
   return (
     <Link
       href={categoryHref(slug)}
       className="grid min-w-0 cursor-pointer content-start gap-1.5 rounded-2xl text-center text-[14px] leading-5 font-medium transition-colors hover:text-primary focus-visible:text-primary motion-reduce:transition-none md:gap-2 md:text-[16px] md:leading-6"
     >
       <span className="relative block aspect-square w-full overflow-hidden rounded-2xl bg-muted">
-        {image && image !== failedImage ? (
-          <Image
-            src={image}
-            alt=""
-            fill
-            unoptimized
-            loading="lazy"
-            onError={() => setFailedImage(image)}
-            className="object-cover object-center"
-          />
-        ) : (
-          <ImageIcon className="absolute inset-0 m-auto size-5 text-muted-foreground" aria-hidden="true" />
-        )}
+        <ImageIcon className="absolute inset-0 m-auto size-5 text-muted-foreground" aria-hidden="true" />
+        {image && <CatalogueImage key={image} src={image} alt="" loading="lazy"
+          sizes="(min-width: 1280px) 190px, (min-width: 768px) 25vw, 33vw"
+          className="absolute inset-0 size-full bg-muted object-cover object-center" />}
       </span>
       <span className="line-clamp-2 [overflow-wrap:anywhere]">{name}</span>
     </Link>
@@ -64,12 +53,16 @@ export function CategoryTiles({ categories, images, hideHeading = false }: { cat
   );
 }
 
-export function MobileShoppingNav({ browsingCategories }: { browsingCategories: boolean }) {
+export function CategoryTilesWithPhotos({ categories, images }: { categories: Category[]; images: Promise<Record<string, string>> }) {
+  return <CategoryTiles categories={categories} images={use(images)} />;
+}
+
+export function MobileShoppingNav() {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const { nav, shopping } = getDictionary(useLocale());
   const inShop = pathname === "/shop";
-  const inCategories = browsingCategories || (inShop && searchParams.get("view") === "categories");
+  const inCategories = inShop && searchParams.get("view") === "categories";
   const items = [
     { label: nav.home, href: "/", icon: Home, active: pathname === "/" },
     { label: shopping.shop, href: "/shop", icon: Store, active: inShop && !inCategories },
