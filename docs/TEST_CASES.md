@@ -55,6 +55,8 @@ P0 cases block launch, and P1 cases cover important behavior. Use isolated fixtu
 | T50 | P1 | Cart purchase panel | Quantity changes and removals immediately update item totals, savings and subtotal. Check coupon minimums and caps, rapid taps, stale responses and retry. Proceed to Checkout waits for a fresh validation. View price details reaches the full breakdown above the fixed panel. |
 | T51 | P1 | Product cart actions | Adding a variant changes its card icon to a green checked cart and its details action to Go to Cart. The details selector edits the saved quantity up to the stock limit, removes the variant at zero, and survives reload. Switching variants keeps their quantities separate, and Go to Cart preserves the saved quantity. The card adds one unit per tap up to the stock limit. |
 
+For admin Inventory, verify that `Unassigned` selects only products without a category. Check the mobile filter sheet and desktop category dropdown, then select `All categories` to restore the full list.
+
 ## Automated verification
 
 - GitHub Actions checks lint, TypeScript, Vitest and the production build on Node.js 22. Vitest includes unit and TypeScript integration tests. `npm run test:integration` selects the integration directory.

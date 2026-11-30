@@ -11,6 +11,7 @@ import { StockAdjustmentDialog } from "./stock-adjustment-dialog";
 import { StockHistoryDialog } from "./stock-history-dialog";
 
 const PAGE_SIZE = 25;
+const UNASSIGNED_CATEGORY = "unassigned";
 const stockOptions = {
   all: "All stock", in: "In stock", low: "Low stock", out: "Out of stock", unknown: "Unknown stock",
 };
@@ -48,14 +49,21 @@ export function InventoryManager({ initialItems }: { initialItems: InventoryItem
   const refreshingRef = useRef(false);
   const workspace = useRef<HTMLHeadingElement>(null);
   const trigger = useRef<HTMLElement | null>(null);
-  const categories = [...new Map(items.map((item) => [item.categoryId, item.categoryName]))]
-    .sort((a, b) => a[1].localeCompare(b[1]));
+  const categoryNameById = new Map(items.map((item) => [
+    item.categoryId || UNASSIGNED_CATEGORY, item.categoryName,
+  ]));
+  const categoryOptions = [
+    { value: "", label: "All categories" },
+    ...[...categoryNameById]
+      .sort((a, b) => a[1].localeCompare(b[1]))
+      .map(([value, label]) => ({ value, label })),
+  ];
   const counts = { all: items.length, in: 0, low: 0, out: 0, unknown: 0 };
   for (const item of items) counts[getStockStatus(item)]++;
   const matching = items.filter((item) =>
     (!deferredQuery || [item.productName, item.productSku, item.variantSku, item.variantName]
       .some((value) => value.toLowerCase().includes(deferredQuery))) &&
-    (!category || category === item.categoryId) &&
+    (!category || category === (item.categoryId || UNASSIGNED_CATEGORY)) &&
     (stock === "all" || stock === getStockStatus(item)) &&
     (expiry === "all" || (expiry === "none" ? !item.requiresExpiry : expiry === item.expiryStatus)),
   );
@@ -66,7 +74,6 @@ export function InventoryManager({ initialItems }: { initialItems: InventoryItem
   const isFiltered = !!(query || category || stock !== "all" || expiry !== "all");
   const activeFilterCount = (category ? 1 : 0) + (stock !== "all" ? 1 : 0) + (expiry !== "all" ? 1 : 0);
   const draftFilterCount = (draftCategory ? 1 : 0) + (draftStock !== "all" ? 1 : 0) + (draftExpiry !== "all" ? 1 : 0);
-  const categoryNameById = new Map(categories);
   const adjustmentsAvailable = !refreshing && !error;
 
   function reset() {
@@ -170,10 +177,7 @@ export function InventoryManager({ initialItems }: { initialItems: InventoryItem
           >
             {filterSection === "category" && (
               <FilterOptionList
-                options={[
-                  { value: "", label: "All categories" },
-                  ...categories.map(([id, name]) => ({ value: id, label: name })),
-                ]}
+                options={categoryOptions}
                 selectedValue={draftCategory}
                 onSelect={setDraftCategory}
               />
@@ -197,8 +201,7 @@ export function InventoryManager({ initialItems }: { initialItems: InventoryItem
             <label className="min-w-0 text-xs font-medium">Category
               <select className={`mt-1 max-w-48 ${inventoryInputClass}`} value={category}
                 onChange={(event) => { setCategory(event.target.value); setPage(1); }}>
-                <option value="">All categories</option>
-                {categories.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+                {categoryOptions.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
               </select>
             </label>
             <label className="min-w-0 text-xs font-medium">Stock status

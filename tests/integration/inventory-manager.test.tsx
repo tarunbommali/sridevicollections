@@ -50,6 +50,36 @@ it("combines search, category, and stock filters and paginates 25 variants", () 
   expect(screen.getByText("Garden bouquet")).toBeVisible();
 });
 
+it("filters unassigned products separately from all categories on mobile and desktop", () => {
+  const unassigned = { ...unknown, categoryId: "", categoryName: "Unassigned" };
+  const anotherUnassigned = { ...unassigned, variantId: "variant-4", productName: "Gift wrap" };
+  const consoleError = vi.spyOn(console, "error");
+  render(<InventoryManager initialItems={[item, unassigned, anotherUnassigned]} />);
+
+  fireEvent.click(screen.getByRole("button", { name: "Filters" }));
+  const dialog = within(screen.getByRole("dialog", { name: "Filters" }));
+  const all = dialog.getByRole("button", { name: "All categories" });
+  const option = dialog.getByRole("button", { name: "Unassigned" });
+  expect(all).toHaveAttribute("aria-pressed", "true");
+  expect(option).toHaveAttribute("aria-pressed", "false");
+  fireEvent.click(option);
+  fireEvent.click(dialog.getByRole("button", { name: "Apply filters" }));
+  expect(screen.queryByText("Garden bouquet")).not.toBeInTheDocument();
+  expect(screen.getByText("Velvet ties")).toBeVisible();
+  expect(screen.getByText("Gift wrap")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Remove Unassigned filter" }));
+  expect(screen.getByText("Garden bouquet")).toBeVisible();
+
+  const select = screen.getByLabelText("Category", { selector: "select" });
+  const unassignedOption = within(select).getByRole<HTMLOptionElement>("option", { name: "Unassigned" });
+  expect(unassignedOption.value).not.toBe("");
+  fireEvent.change(select, { target: { value: unassignedOption.value } });
+  expect(screen.queryByText("Garden bouquet")).not.toBeInTheDocument();
+  fireEvent.change(select, { target: { value: "" } });
+  expect(screen.getByText("Garden bouquet")).toBeVisible();
+  expect(consoleError.mock.calls.some(([message]) => String(message).includes("same key"))).toBe(false);
+});
+
 it("previews additions and removals, prevents negative stock, and submits an absolute correction", async () => {
   const fetch = vi.fn()
     .mockResolvedValueOnce(Response.json({ success: true, data: { movements: [] } }))
