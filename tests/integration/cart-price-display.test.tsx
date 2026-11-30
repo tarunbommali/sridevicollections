@@ -2,7 +2,7 @@ import { act, fireEvent, render, renderHook, screen, waitFor, within } from "@te
 import { afterEach, expect, it, vi } from "vitest";
 import { CartProvider, CART_STORAGE_KEY } from "@/features/cart/cart-context";
 import { CartView } from "@/features/cart/components/cart-view";
-import { validateCartOnServer } from "@/features/checkout/service";
+import { createWhatsappCheckout, validateCartOnServer } from "@/features/checkout/service";
 import { cartValidationBody, useCartValidation } from "@/features/cart/use-cart-validation";
 import { previewCartPrices } from "@/features/cart/price-preview";
 
@@ -14,6 +14,67 @@ afterEach(() => {
   localStorage.removeItem(CART_STORAGE_KEY);
   router.push.mockClear();
   vi.unstubAllGlobals();
+});
+
+it("prices eligible gift packs separately and checks changed offers, quantities and eligibility", async () => {
+  const gift = { id: "gift", product_id: "gift-product", sku: "GIFT", name: "Standard",
+    original_price: null, selling_price: 100, stock_quantity: 10, is_active: true };
+  const products = [
+    { id: gift.product_id, name: "Flower bouquet", type: "standard", gift_packing_eligible: true },
+    { id: "plain-product", name: "Soap", type: "standard", gift_packing_eligible: false },
+  ];
+  const store = {
+    pickup_enabled: true, home_delivery_enabled: true, ordering_enabled: true, store_name: "Fixture",
+    whatsapp_number: "919876543210", gift_packing_fee: 25, gift_packing_free: false,
+  };
+  const fixtures: Record<string, unknown> = {
+    products, public_store_settings: store,
+    product_variants: [gift, { ...gift, id: "plain", product_id: "plain-product", sku: "PLAIN" }],
+    delivery_zones: { name: "Test area", is_active: true, minimum_order_amount: 430, delivery_charge: 20, free_delivery_threshold: null },
+  };
+  from.mockImplementation((table: string) => {
+    const result = { data: fixtures[table] ?? [], error: null };
+    const query = {
+      select: () => query, in: () => query, eq: () => query, order: () => query,
+      maybeSingle: async () => result,
+      then: (resolve: (value: typeof result) => unknown) => Promise.resolve(result).then(resolve),
+    };
+    return query;
+  });
+
+  const input = {
+    items: [{ variantId: "gift", quantity: 3, giftPackQuantity: 2 }, { variantId: "plain", quantity: 1 }],
+    fulfillment: "pickup" as const, language: "en" as const, phone: "9876543210",
+  };
+  const paid = await createWhatsappCheckout(input);
+  expect(paid).toMatchObject({
+    requiresReview: false, grandTotal: 450, giftPacking: { unitPrice: 25, packCount: 2, charge: 50 },
+    pricing: { finalSubtotal: 400 },
+  });
+  expect(paid.message).toContain("Quantity to gift-pack: 2");
+  expect(paid.message).toContain("Gift packing (2 packs): ₹50");
+
+  const delivery = await validateCartOnServer({ ...input, fulfillment: "delivery", areaId: "zone" });
+  expect(delivery.delivery.eligible).toBe(false);
+
+  store.gift_packing_free = true;
+  const changed = await createWhatsappCheckout({ ...input, acknowledgedQuote: paid.quoteFingerprint, acknowledgedTotal: 450 });
+  expect(changed).toMatchObject({ requiresReview: true, whatsappUrl: null, grandTotal: 400 });
+  const free = await createWhatsappCheckout({ ...input, language: "te", acknowledgedQuote: changed.quoteFingerprint });
+  expect(free).toMatchObject({ requiresReview: false, giftPacking: { unitPrice: 0, packCount: 2, charge: 0 } });
+  expect(free.message).toContain("బహుమతిగా ప్యాక్ చేయాల్సిన సంఖ్య: 2");
+  expect(free.message).toContain("గిఫ్ట్ ప్యాకింగ్ (2 ప్యాక్‌లు): ఉచితం");
+
+  const differentFreeQuantity = await createWhatsappCheckout({
+    ...input, items: [{ ...input.items[0], giftPackQuantity: 1 }, input.items[1]],
+    acknowledgedQuote: free.quoteFingerprint, acknowledgedTotal: 400,
+  });
+  expect(differentFreeQuantity).toMatchObject({ requiresReview: true, reviewReason: "quote_changed", whatsappUrl: null });
+
+  products[0].gift_packing_eligible = false;
+  const unavailable = await createWhatsappCheckout(input);
+  expect(unavailable).toMatchObject({ requiresReview: true, giftPacking: { packCount: 0 }, whatsappUrl: null });
+  expect(unavailable.issues[0]).toContain("Gift packing is unavailable for Flower bouquet");
 });
 
 it.each(["products", "discount_campaigns", "discount_targets", "coupons", "public_store_settings"])(

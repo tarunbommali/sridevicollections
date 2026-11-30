@@ -50,13 +50,15 @@ export function clearCartValidationCache() {
 }
 
 export function cartValidationBody(
-  items: ReadonlyArray<{ variantId: string; quantity: number }>,
+  items: ReadonlyArray<{ variantId: string; quantity: number; giftPackQuantity?: number }>,
   couponCode: string | null,
   fulfillment: "pickup" | "delivery" = "pickup",
   areaId: string | null = null,
 ) {
   return JSON.stringify({
-    items: items.map(({ variantId, quantity }) => ({ variantId, quantity })),
+    items: items.map(({ variantId, quantity, giftPackQuantity }) => ({
+      variantId, quantity, ...(giftPackQuantity ? { giftPackQuantity } : {}),
+    })),
     couponCode,
     fulfillment,
     areaId: fulfillment === "delivery" ? areaId : null,

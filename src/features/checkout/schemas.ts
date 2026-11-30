@@ -10,6 +10,10 @@ const cartLineInputSchema = z.object({
     .int()
     .min(1, "Quantity must be at least 1.")
     .max(MAX_ITEM_QUANTITY, `Quantity cannot exceed ${MAX_ITEM_QUANTITY}.`),
+  giftPackQuantity: z.number().int().min(0).max(MAX_ITEM_QUANTITY).optional(),
+}).refine(({ quantity, giftPackQuantity }) => (giftPackQuantity ?? 0) <= quantity, {
+  path: ["giftPackQuantity"],
+  message: "Gift packs cannot exceed the quantity of the item in your cart.",
 });
 
 export const validateCartSchema = z.object({

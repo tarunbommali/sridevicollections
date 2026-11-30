@@ -30,6 +30,8 @@ export function SettingsManager({
   const [pickupEnabled, setPickupEnabled] = useState(
     initialSettings.pickup_enabled,
   );
+  const [giftPackingFee, setGiftPackingFee] = useState(String(initialSettings.gift_packing_fee));
+  const [giftPackingFree, setGiftPackingFree] = useState(initialSettings.gift_packing_free);
   const [zones, setZones] = useState(initialZones);
   const [zoneName, setZoneName] = useState("");
   const [zoneMin, setZoneMin] = useState("0");
@@ -54,6 +56,8 @@ export function SettingsManager({
         orderingEnabled,
         homeDeliveryEnabled,
         pickupEnabled,
+        giftPackingFee: Number(giftPackingFee),
+        giftPackingFree,
       }),
     });
     const json = await res.json();
@@ -197,6 +201,21 @@ export function SettingsManager({
             Home delivery enabled
           </label>
         </div>
+
+        <fieldset className="space-y-3">
+          <legend className="text-sm font-semibold">Gift packing</legend>
+          <div>
+            <label htmlFor="gift-packing-fee" className="block text-sm font-medium">Charge per pack (₹)</label>
+            <input id="gift-packing-fee" type="number" inputMode="numeric" min={1} max={2_147_483_647}
+              required value={giftPackingFee} onChange={(event) => setGiftPackingFee(event.target.value)}
+              className="mt-1 min-h-11 w-32 rounded-lg border border-border bg-card px-3 text-sm" />
+          </div>
+          <label className="inline-flex min-h-11 items-center gap-2 text-sm">
+            <input type="checkbox" checked={giftPackingFree}
+              onChange={(event) => setGiftPackingFree(event.target.checked)} className="size-4" />
+            Offer free gift packing on eligible items
+          </label>
+        </fieldset>
 
         <Button type="submit">Save Settings</Button>
       </form>

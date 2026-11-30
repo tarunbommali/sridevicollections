@@ -180,6 +180,14 @@
     "increaseQuantity": "Increase quantity of {name}"
   },
   "checkout": {
+    "giftPacking": "Pack as a gift",
+    "giftPackingPerPack": "{price} per pack",
+    "giftPackingFree": "Free gift packing",
+    "giftPackingQuantity": "Packs for {item}",
+    "giftPackingHint": "Choose how many units to wrap. Leave blank for none.",
+    "giftPackingSummaryOne": "Gift packing ({count} pack)",
+    "giftPackingSummaryMany": "Gift packing ({count} packs)",
+    "removeGiftPacking": "Remove gift packing",
     "pickupDelivery": "Pickup & delivery",
     "storePickup": "Store pickup",
     "pickupDescription": "Collect your order at our store",

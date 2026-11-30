@@ -888,6 +888,7 @@ export type Database = {
                     "description": string | null;
                     "id": string;
                     "is_best_deal": boolean;
+                    "gift_packing_eligible": boolean;
                     "is_clearance": boolean;
                     "is_featured": boolean;
                     "name": string;
@@ -910,6 +911,7 @@ export type Database = {
                     "description"?: string | null;
                     "id"?: string;
                     "is_best_deal"?: boolean;
+                    "gift_packing_eligible"?: boolean;
                     "is_clearance"?: boolean;
                     "is_featured"?: boolean;
                     "name": string;
@@ -931,6 +933,7 @@ export type Database = {
                     "description"?: string | null;
                     "id"?: string;
                     "is_best_deal"?: boolean;
+                    "gift_packing_eligible"?: boolean;
                     "is_clearance"?: boolean;
                     "is_featured"?: boolean;
                     "name"?: string;
@@ -1180,6 +1183,8 @@ export type Database = {
                     "default_low_stock_threshold": number;
                     "google_sheets_import_url": string | null;
                     "google_sheets_last_fetched_at": string | null;
+                    "gift_packing_fee": number;
+                    "gift_packing_free": boolean;
                     "home_delivery_enabled": boolean;
                     "id": number;
                     "opening_hours": string | null;
@@ -1202,6 +1207,8 @@ export type Database = {
                     "default_low_stock_threshold"?: number;
                     "google_sheets_import_url"?: string | null;
                     "google_sheets_last_fetched_at"?: string | null;
+                    "gift_packing_fee"?: number;
+                    "gift_packing_free"?: boolean;
                     "home_delivery_enabled"?: boolean;
                     "id"?: number;
                     "opening_hours"?: string | null;
@@ -1223,6 +1230,8 @@ export type Database = {
                     "default_low_stock_threshold"?: number;
                     "google_sheets_import_url"?: string | null;
                     "google_sheets_last_fetched_at"?: string | null;
+                    "gift_packing_fee"?: number;
+                    "gift_packing_free"?: boolean;
                     "home_delivery_enabled"?: boolean;
                     "id"?: number;
                     "opening_hours"?: string | null;
@@ -1290,6 +1299,8 @@ export type Database = {
                     "address": string;
                     "contact_number": string | null;
                     "default_language": string;
+                    "gift_packing_fee": number;
+                    "gift_packing_free": boolean;
                     "home_delivery_enabled": boolean;
                     "opening_hours": string | null;
                     "ordering_enabled": boolean;
@@ -1302,6 +1313,8 @@ export type Database = {
                     "address"?: string | null;
                     "contact_number"?: string | null;
                     "default_language"?: string | null;
+                    "gift_packing_fee"?: number | null;
+                    "gift_packing_free"?: boolean | null;
                     "home_delivery_enabled"?: boolean | null;
                     "opening_hours"?: string | null;
                     "ordering_enabled"?: boolean | null;
@@ -1313,6 +1326,8 @@ export type Database = {
                     "address"?: string | null;
                     "contact_number"?: string | null;
                     "default_language"?: string | null;
+                    "gift_packing_fee"?: number | null;
+                    "gift_packing_free"?: boolean | null;
                     "home_delivery_enabled"?: boolean | null;
                     "opening_hours"?: string | null;
                     "ordering_enabled"?: boolean | null;
@@ -1450,6 +1465,10 @@ export type Database = {
                     "p_rows": Json;
                 };
                 Returns: Json;
+            };
+            "is_active_admin": {
+                Args: { "": string };
+                Returns: boolean;
             };
             "is_admin": {
                 Args: Record<PropertyKey, never>;
@@ -1589,6 +1608,8 @@ export type Database = {
                     "default_low_stock_threshold": number;
                     "google_sheets_import_url": string | null;
                     "google_sheets_last_fetched_at": string | null;
+                    "gift_packing_fee": number;
+                    "gift_packing_free": boolean;
                     "home_delivery_enabled": boolean;
                     "id": number;
                     "opening_hours": string | null;

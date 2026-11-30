@@ -12,7 +12,7 @@ import { getDictionary, useLocale } from "@/components/shared/language-switcher"
 import { WebsiteShareButton } from "@/features/storefront/components/website-share-button";
 
 type Draft = { id: string; url: string; message: string };
-type PreparedCheckout = Pick<ValidatedCartResponse, "lineDetails" | "pricing" | "delivery" | "totalSavings" | "grandTotal"> & {
+type PreparedCheckout = Pick<ValidatedCartResponse, "lineDetails" | "pricing" | "delivery" | "giftPacking" | "totalSavings" | "grandTotal"> & {
   whatsappUrl: string;
   message: string;
   language: "en" | "te";
@@ -106,11 +106,13 @@ export function OrderConfirmationProvider({ children }: { children: ReactNode })
     const pending: LocalOrder = {
       id, orderReference, createdAt: now, updatedAt: now, status: "pending", currency: "INR",
       subtotal: checkout.pricing.finalSubtotal, deliveryCharge: checkout.delivery.deliveryCharge,
+      ...(checkout.giftPacking?.packCount && { giftPacking: checkout.giftPacking }),
       pricing: getOrderPriceBreakdown(checkout),
       items: checkout.lineDetails.map((line) => ({
         productId: line.productId, variantId: line.variantId, productName: line.productName,
         variantName: line.variantName, sku: line.sku, thumbnailUrl: line.thumbnailUrl,
         quantity: line.quantity, unitPrice: line.effectiveUnitPrice, originalUnitPrice: line.originalUnitPrice,
+        ...(line.giftPackQuantity && { giftPackQuantity: line.giftPackQuantity }),
         sellingUnitPrice: line.sellingUnitPrice, lineTotal: line.lineTotal,
       })),
     };

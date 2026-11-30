@@ -31,6 +31,7 @@ function makeProduct(data: Pick<ProductWithVariants, "id" | "name" | "sku" | "ca
     brand: null,
     type: "standard",
     is_featured: false,
+    gift_packing_eligible: false,
     is_best_deal: false,
     is_clearance: false,
     requires_expiry: false,

@@ -15,6 +15,7 @@ function product(data: Pick<ProductWithVariants, "id" | "name" | "sku" | "catego
     slug: data.id,
     description: null, brand: null, type: "standard",
     is_featured: false, is_best_deal: false, is_clearance: false, requires_expiry: false,
+    gift_packing_eligible: false,
     published_at: null, archived_at: null, created_by: null, updated_by: null, variants: [],
   };
 }

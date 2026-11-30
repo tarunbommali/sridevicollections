@@ -5,6 +5,7 @@ interface WhatsAppOrderLine {
   variantName: string;
   sku: string;
   quantity: number;
+  giftPackQuantity?: number;
   originalUnitPrice: number | null;
   sellingUnitPrice: number;
   effectiveUnitPrice: number;
@@ -28,6 +29,7 @@ interface BuildWhatsAppMessageInput {
   couponCode: string | null;
   couponDiscountTotal: number;
   deliveryCharge: number;
+  giftPacking?: { packCount: number; charge: number };
   grandTotal: number;
 }
 
@@ -52,7 +54,10 @@ export function buildWhatsAppOrderMessage(
       ? `${isTe ? "అసలు ధర" : "Original price"}: ~₹${referencePrice}~ · ${isTe ? "ఆఫర్ ధర" : "Offer price"}: *₹${line.effectiveUnitPrice}* ${each}`
       : `${isTe ? "ధర" : "Price"}: ₹${line.effectiveUnitPrice} ${each}`;
 
-    return `${idx + 1}. ${line.productName} (${line.variantName}) [${line.sku}] x ${line.quantity} = ₹${line.lineTotal}\n   ${price}`;
+    const packing = line.giftPackQuantity
+      ? `\n   ${isTe ? "బహుమతిగా ప్యాక్ చేయాల్సిన సంఖ్య" : "Quantity to gift-pack"}: ${line.giftPackQuantity}`
+      : "";
+    return `${idx + 1}. ${line.productName} (${line.variantName}) [${line.sku}] x ${line.quantity} = ₹${line.lineTotal}\n   ${price}${packing}`;
   });
 
   const fulfillmentLabel =
@@ -83,6 +88,12 @@ export function buildWhatsAppOrderMessage(
   lines.push(
     `${isTe ? "డెలివరీ" : "Delivery"}: ${input.deliveryCharge === 0 ? (isTe ? "ఉచితం / ₹0" : "₹0") : `₹${input.deliveryCharge}`}`,
   );
+  if (input.giftPacking?.packCount) {
+    const { packCount, charge } = input.giftPacking;
+    const countLabel = isTe ? (packCount === 1 ? "ప్యాక్" : "ప్యాక్‌లు") : (packCount === 1 ? "pack" : "packs");
+    const price = charge ? `₹${charge}` : isTe ? "ఉచితం" : "Free";
+    lines.push(`${isTe ? "గిఫ్ట్ ప్యాకింగ్" : "Gift packing"} (${packCount} ${countLabel}): ${price}`);
+  }
   lines.push(`${isTe ? "మొత్తం" : "Total"}: *₹${input.grandTotal}*`);
   if (input.totalSavings) lines.push(`${isTe ? "మొత్తం ఆదా" : "Total savings"}: ₹${input.totalSavings}`);
   lines.push("");

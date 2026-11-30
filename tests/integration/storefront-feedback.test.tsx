@@ -234,6 +234,52 @@ it("validates the phone before preparing an order and restores contact details a
   expect(screen.getByRole("textbox", { name: "Add order notes (optional)" })).toHaveValue("Test note");
 });
 
+it("shows and submits a partial gift-pack quantity for an eligible line only", async () => {
+  installDialogMethods();
+  vi.spyOn(window, "open").mockReturnValue(null);
+  const eligible = "11111111-1111-4111-8111-111111111111";
+  const ineligible = "22222222-2222-4222-8222-222222222222";
+  localStorage.setItem(CART_STORAGE_KEY, JSON.stringify({
+    items: [{ variantId: eligible, quantity: 3 }, { variantId: ineligible, quantity: 1 }], couponCode: null,
+  }));
+  const line = preparedOrder.lineDetails[0];
+  const fetch = vi.fn(async (_url: string, init?: RequestInit) => {
+    const packCount = JSON.parse(String(init?.body)).items[0].giftPackQuantity ?? 0;
+    return Response.json({ success: true, data: {
+      ...preparedOrder, issues: [], delivery: { eligible: true, deliveryCharge: 0 },
+      pricing: { ...preparedOrder.pricing, finalSubtotal: 480 },
+      lineDetails: [
+        { ...line, variantId: eligible, quantity: 3, giftPackingEligible: true, giftPackQuantity: packCount, lineTotal: 360 },
+        { ...line, variantId: ineligible, productName: "Soap", giftPackingEligible: false },
+      ],
+      giftPacking: { unitPrice: 25, packCount, charge: packCount * 25 },
+      grandTotal: 480 + packCount * 25,
+    } });
+  });
+  vi.stubGlobal("fetch", fetch);
+  const checkout = <CartProvider><OrderConfirmationProvider><CheckoutView zones={[]} pickupEnabled homeDeliveryEnabled={false} orderingEnabled /></OrderConfirmationProvider></CartProvider>;
+  const first = render(checkout);
+  const packs = await screen.findByRole("spinbutton", { name: "Packs for Gift box" });
+  expect(packs).toHaveAttribute("max", "3");
+  expect(screen.queryByRole("spinbutton", { name: "Packs for Soap" })).not.toBeInTheDocument();
+  fireEvent.change(packs, { target: { value: "2" } });
+  expect((await screen.findByText("Gift packing (2 packs)")).parentElement).toHaveTextContent("₹50");
+  first.unmount();
+
+  render(checkout);
+  expect(await screen.findByRole("spinbutton", { name: "Packs for Gift box" })).toHaveValue(2);
+  fireEvent.change(screen.getByRole("textbox", { name: /Mobile number/ }), { target: { value: "9876543210" } });
+  const send = screen.getByRole("button", { name: "Order on WhatsApp" });
+  await waitFor(() => expect(send).toBeEnabled());
+  fireEvent.click(send);
+  expect(await screen.findByRole("dialog", { name: "Did you send your order?" })).toBeVisible();
+  const request = fetch.mock.calls.find(([url]) => url === "/api/v1/checkout/whatsapp");
+  expect(JSON.parse(String(request?.[1]?.body))).toMatchObject({
+    items: [{ variantId: eligible, quantity: 3, giftPackQuantity: 2 }, { variantId: ineligible, quantity: 1 }],
+    acknowledgedTotal: 530,
+  });
+});
+
 it("supports delivery selection and focuses a missing address before preparing the order", async () => {
   installDialogMethods();
   vi.spyOn(window, "open").mockReturnValue(null);

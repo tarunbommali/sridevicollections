@@ -118,6 +118,14 @@ describe("Phase 8 delivery & WhatsApp checkout", () => {
     ).toBe(true);
   });
 
+  it.each([4, -1, 1.5, "1"])("rejects an invalid gift-pack quantity (%s)", (giftPackQuantity) => {
+    expect(checkoutWhatsappSchema.safeParse({
+      items: [{ variantId: "11111111-1111-4111-8111-111111111111", quantity: 3, giftPackQuantity }],
+      fulfillment: "pickup",
+      phone: "9876543210",
+    }).success).toBe(false);
+  });
+
   it("builds encoded English & Telugu WhatsApp order URLs (T21 / T33)", () => {
     const teMsg = buildWhatsAppOrderMessage({
       storeName: "Sridevi Ladies Corner",

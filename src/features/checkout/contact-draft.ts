@@ -10,6 +10,7 @@ const draftSchema = z.object({
   address: z.string().max(300),
   landmark: z.string().max(120),
   notes: z.string().max(300),
+  giftPacks: z.record(z.uuid(), z.number().int().min(1).max(999)).optional(),
 });
 
 export type CheckoutDraft = z.infer<typeof draftSchema>;

@@ -47,8 +47,12 @@ export function CheckoutView({
   const [invalidField, setInvalidField] = useState<"phone" | "address">();
   const phoneInput = useRef<HTMLInputElement>(null);
   const addressInput = useRef<HTMLTextAreaElement>(null);
+  const checkoutItems = state.items.map((item) => ({
+    ...item,
+    giftPackQuantity: Math.min(item.quantity, draft.giftPacks?.[item.variantId] ?? 0),
+  }));
   const validationBody = hydrated && orderingEnabled && state.items.length
-    ? cartValidationBody(state.items, state.couponCode, fulfillment, areaId || null)
+    ? cartValidationBody(checkoutItems, state.couponCode, fulfillment, areaId || null)
     : null;
   const validation = useCartValidation(validationBody);
   const [review, setReview] = useState<{ body: string | null; data: ValidatedCartResponse }>();
@@ -68,7 +72,16 @@ export function CheckoutView({
   const issues = validated?.issues ?? [];
   const pending = orderConfirmation.pending;
   const submitLabel = pending ? labels.reviewConfirmation : submitting ? labels.preparing : labels.sendOrder;
-  const total = deliveryKnown ? validated.grandTotal : pricing?.finalSubtotal;
+  const packingQuote = validated ?? validation.lastValidated;
+  const packingLines = (packingQuote?.lineDetails ?? []).flatMap((line) => {
+    const item = checkoutItems.find(({ variantId }) => variantId === line.variantId);
+    return item && (line.giftPackingEligible || item.giftPackQuantity) ? [{ line, item }] : [];
+  });
+  const packCount = validated?.giftPacking?.packCount
+    ?? packingLines.reduce((sum, { line, item }) => sum + (line.giftPackingEligible ? item.giftPackQuantity : 0), 0);
+  const packingUnitPrice = packingQuote?.giftPacking?.unitPrice ?? 0;
+  const packingCharge = validated?.giftPacking?.charge ?? packCount * packingUnitPrice;
+  const total = deliveryKnown ? validated.grandTotal : pricing && pricing.finalSubtotal + packingCharge;
   const itemCount = state.items.reduce((count, item) => count + item.quantity, 0);
 
   function changeField<K extends keyof CheckoutDraft>(field: K, value: CheckoutDraft[K]) {
@@ -76,6 +89,14 @@ export function CheckoutView({
     setDraft(next);
     saveCheckoutDraft(next);
     if (field === invalidField) setInvalidField(undefined);
+  }
+
+  function changeGiftPacks(variantId: string, quantity: number) {
+    const next = Object.fromEntries(checkoutItems.flatMap((item) => {
+      const packs = item.variantId === variantId ? quantity : item.giftPackQuantity;
+      return packs ? [[item.variantId, packs]] : [];
+    }));
+    changeField("giftPacks", next);
   }
 
   if (!hydrated) {
@@ -144,7 +165,7 @@ export function CheckoutView({
         headers: { "Content-Type": "application/json" },
         signal: timeout,
         body: JSON.stringify({
-          items: state.items,
+          items: checkoutItems,
           couponCode: state.couponCode,
           fulfillment,
           areaId: fulfillment === "delivery" ? areaId || null : null,
@@ -283,6 +304,44 @@ export function CheckoutView({
             <textarea id="chk-notes" rows={2} maxLength={300} value={notes} onChange={(event) => changeField("notes", event.target.value)} className={inputClass + " py-2"} />
           </details>
         </section>
+        {packingQuote?.giftPacking && packingLines.length > 0 && (
+          <fieldset disabled={submitting || Boolean(pending)} className="space-y-2">
+            <legend className="text-base font-semibold">{labels.giftPacking}</legend>
+            <p className="text-sm text-muted-foreground">
+              {packingUnitPrice ? labels.giftPackingPerPack.replace("{price}", formatRupees(packingUnitPrice)) : labels.giftPackingFree}
+            </p>
+            <p id="gift-packing-hint" className="text-sm text-muted-foreground">{labels.giftPackingHint}</p>
+            <ul className="divide-y divide-border rounded-lg border border-border bg-card px-3">
+              {packingLines.map(({ line, item }) => {
+                const itemName = hasMeaningfulVariant(line.variantName)
+                  ? `${line.productName} (${line.variantName})` : line.productName;
+                return <li key={line.variantId} className="py-2">
+                  {line.giftPackingEligible ? (
+                    <label className="flex items-center justify-between gap-3 text-sm font-medium">
+                      <span className="min-w-0 wrap-anywhere">{itemName}</span>
+                      <input type="number" inputMode="numeric" min={0} max={item.quantity} step={1}
+                        aria-label={labels.giftPackingQuantity.replace("{item}", itemName)}
+                        aria-describedby="gift-packing-hint" value={item.giftPackQuantity || ""} placeholder="0"
+                        className="min-h-11 w-20 shrink-0 rounded-lg border border-border bg-card px-2.5 text-[16px]"
+                        onChange={(event) => {
+                          const value = event.target.valueAsNumber;
+                          changeGiftPacks(line.variantId, Number.isFinite(value)
+                            ? Math.min(item.quantity, Math.max(0, Math.trunc(value))) : 0);
+                        }} />
+                    </label>
+                  ) : (
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                      <span>{itemName}</span>
+                      <Button type="button" variant="outline" onClick={() => changeGiftPacks(line.variantId, 0)}>
+                        {labels.removeGiftPacking}
+                      </Button>
+                    </div>
+                  )}
+                </li>;
+              })}
+            </ul>
+          </fieldset>
+        )}
       </div>
 
       <div className="grid min-w-0 gap-3">
@@ -332,6 +391,10 @@ export function CheckoutView({
               <dd className="shrink-0">{formatRupees(breakdown.itemsSubtotal)}</dd>
             </div>
             {breakdown.couponDiscount > 0 && <div className="flex justify-between gap-2"><dt className="text-muted-foreground">{labels.couponDiscount} ({breakdown.couponCode})</dt><dd className="shrink-0 text-success-text">−{formatRupees(breakdown.couponDiscount)}</dd></div>}
+            {packCount > 0 && <div className="flex justify-between gap-2">
+              <dt className="text-muted-foreground">{(packCount === 1 ? labels.giftPackingSummaryOne : labels.giftPackingSummaryMany).replace("{count}", String(packCount))}</dt>
+              <dd className="shrink-0">{packingCharge ? formatRupees(packingCharge) : <span className="text-success-text">{labels.free}</span>}</dd>
+            </div>}
             <div className="flex justify-between gap-2">
               <dt className="text-muted-foreground">{fulfillment === "pickup" ? labels.storePickup : labels.homeDelivery}</dt>
               <dd className="shrink-0">{!deliveryKnown ? labels.confirmDelivery : validated?.delivery.deliveryCharge ? formatRupees(validated.delivery.deliveryCharge) : <span className="text-success-text">{labels.free}</span>}</dd>

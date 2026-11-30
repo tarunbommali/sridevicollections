@@ -6,12 +6,12 @@
 | BR02 | Unknown stock is null, never zero; do not publish until verified. |
 | BR03 | Sold-out products remain visible at bottom and cannot be ordered. |
 | BR04 | Low-stock threshold defaults to 3 and can vary by variant. Product details show the count only for an available variant at or below its threshold. Applicable expiry is required and expired products are blocked. |
-| BR05 | Archive products and restore them to draft. Removing a variant deactivates it and preserves inventory history. Unpublish before removing the last active variant. |
+| BR05 | Archive products and restore them to draft. Removing a variant deactivates it and preserves inventory history. The product editor blocks removal of the last active variant. The database also guards the last active variant for a published product. |
 | BR06 | Stock adjustments are manual, atomic, idempotent and audited. |
 | BR07 | Combo capacity is minimum floor(component stock / required quantity); aggregate shared demand across cart; no nested combos. |
 | BR08 | Automatic discount priority product > category > store; no stacking; within the same priority, the lowest effective price applies. |
 | BR09 | Apply one case-insensitive coupon after automatic discounts. Evaluate the coupon minimum against the items subtotal after automatic discounts. Apply the coupon only to eligible items and enforce its optional maximum discount. |
-| BR10 | Whole rupees; clamp discount to eligible amount; deterministic rounding and fixed coupon allocation. Admins maintain optional MRP and selling price separately per variant. Display whole percentages rounded down against the higher of MRP and regular selling price. |
+| BR10 | Whole rupees; clamp discount to eligible amount; deterministic rounding and fixed coupon allocation. The variant editor requires a selling price and accepts an optional original price at or above the selling price. Display whole percentages rounded down against the higher of MRP and regular selling price. |
 | BR11 | Delivery minimum and free threshold use subtotal after all discounts, excluding delivery. Pickup no fee/minimum. |
 | BR12 | Unsupported area pickup only when enabled; no slots. |
 | BR13 | Phone required; name optional; delivery address required for delivery. No persistent customer records. |
@@ -49,5 +49,9 @@ Shop’s price range uses the default variant’s effective selling price. Disco
 Website sharing includes the selected coupon and campaign copy only while the coupon is active, public, and within its validity window. The share message states any minimum, discount cap, and selected-product restriction. After manual WhatsApp confirmation, the alternate message says the shopper sent an order request and contains no order or customer details.
 
 A category can use a configured thumbnail. Clearing it restores automatic storefront imagery, using a catalogue photo if available and a neutral placeholder otherwise.
+
+## Gift packing
+
+Admins enable gift packing per product in the product editor. Existing and new products start ineligible. In Settings, admins can change the default ₹25 charge per pack or turn on a store-wide free-packing offer for eligible products. At checkout, a shopper can select zero to the ordered quantity for each eligible line. Each selected unit is one pack. Packing is a separate charge after merchandise pricing and does not count toward coupon or delivery thresholds. The server verifies eligibility, quantity and price again before preparing the WhatsApp draft, which lists how many of each item to wrap.
 
 Store-policy drafts remain subject to owner review. See [Product requirements](PRD.md) and [Release verification](TEST_CASES.md).

@@ -31,6 +31,7 @@ export interface ValidatedCartResponse {
   couponPreview?: CouponPricingRule;
   totalSavings: number;
   delivery: DeliveryCalculationResult;
+  giftPacking?: { unitPrice: number; packCount: number; charge: number };
   grandTotal: number;
   orderingEnabled: boolean;
   issues: string[];
@@ -44,6 +45,8 @@ export interface ValidatedCartResponse {
     variantName: string;
     sku: string;
     quantity: number;
+    giftPackingEligible?: boolean;
+    giftPackQuantity?: number;
     availableStock: number | null;
     thumbnailUrl: string | null;
     originalUnitPrice: number | null;
@@ -123,7 +126,7 @@ async function evaluateCart(
       ? await Promise.all([
           supabase
             .from("products")
-            .select("id, name, slug, category_id, type, status, requires_expiry")
+            .select("id, name, slug, category_id, type, status, requires_expiry, gift_packing_eligible")
             .in("id", productIds)
             .eq("status", "published"),
           supabase
@@ -226,6 +229,8 @@ async function evaluateCart(
     categoryId: string;
     baseUnitPrice: number;
     quantity: number;
+    giftPackingEligible: boolean;
+    giftPackQuantity: number;
     productName: string;
     variantName: string;
     sku: string;
@@ -255,12 +260,19 @@ async function evaluateCart(
       continue;
     }
 
+    const giftPackingEligible = product.gift_packing_eligible === true;
+    if (item.giftPackQuantity && !giftPackingEligible) {
+      issues.push(`Gift packing is unavailable for ${product.name} (${variant.name}).`);
+    }
+
     validLineInputs.push({
       variantId: variant.id,
       productId: product.id,
       categoryId: product.category_id ?? "",
       baseUnitPrice: variant.selling_price,
       quantity: item.quantity,
+      giftPackingEligible,
+      giftPackQuantity: giftPackingEligible ? item.giftPackQuantity ?? 0 : 0,
       productName: product.name,
       variantName: variant.name,
       sku: variant.sku,
@@ -371,6 +383,8 @@ async function evaluateCart(
       variantName: meta.variantName,
       sku: meta.sku,
       quantity: line.quantity,
+      giftPackingEligible: meta.giftPackingEligible,
+      giftPackQuantity: meta.giftPackQuantity,
       availableStock,
       thumbnailUrl: imageByVariant.get(line.variantId) ?? imageByProduct.get(line.productId) ?? null,
       originalUnitPrice,
@@ -384,7 +398,10 @@ async function evaluateCart(
     };
   });
 
-  const grandTotal = pricing.finalSubtotal + delivery.deliveryCharge;
+  const packCount = lineDetails.reduce((sum, line) => sum + line.giftPackQuantity, 0);
+  const unitPrice = store.gift_packing_free ? 0 : store.gift_packing_fee;
+  const giftPacking = { unitPrice, packCount, charge: packCount ? packCount * unitPrice : 0 };
+  const grandTotal = pricing.finalSubtotal + delivery.deliveryCharge + giftPacking.charge;
   const quoteFingerprint = createHash("sha256").update(JSON.stringify({
     fulfillment: input.fulfillment,
     areaId: input.fulfillment === "delivery" ? input.areaId : null,
@@ -393,6 +410,11 @@ async function evaluateCart(
     couponCode: pricing.couponCode,
     couponDiscount: pricing.couponDiscountTotal,
     grandTotal,
+    ...(packCount > 0 && {
+      giftPacking,
+      packedLines: lineDetails.filter((line) => line.giftPackQuantity > 0)
+        .map(({ variantId, giftPackQuantity }) => ({ variantId, giftPackQuantity })),
+    }),
     lines: lineDetails.map((line) => ({
       variantId: line.variantId, quantity: line.quantity, originalPrice: line.originalUnitPrice,
       sellingPrice: line.sellingUnitPrice, effectivePrice: line.effectiveUnitPrice,
@@ -420,6 +442,7 @@ async function evaluateCart(
     }),
     totalSavings: lineDetails.reduce((sum, line) => sum + line.savingsAmount, pricing.couponDiscountTotal),
     delivery,
+    giftPacking,
     grandTotal,
     orderingEnabled: store.ordering_enabled ?? false,
     issues,
@@ -495,6 +518,7 @@ export async function createWhatsappCheckout(input: CheckoutWhatsappInput) {
     couponCode: validation.pricing.couponCode,
     couponDiscountTotal: validation.pricing.couponDiscountTotal,
     deliveryCharge: validation.delivery.deliveryCharge,
+    giftPacking: validation.giftPacking,
     grandTotal: validation.grandTotal,
   });
 

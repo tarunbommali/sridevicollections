@@ -1,278 +1,249 @@
-"use client";
+﻿"use client";
 
-import { useState } from "react";
+import { useId, useRef, useState, type DragEvent } from "react";
+import { ArrowLeft, ArrowRight, ImagePlus, Star, Upload, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { compressImageForUpload } from "@/features/images/client-compress";
-import type { ProductImageRow } from "@/features/images/service";
+import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
+import { IMAGE_UPLOAD_ACCEPT } from "../client-compress";
+import type { ProductImageRow } from "../service";
+import { PRODUCT_IMAGE_LIMIT, useProductImageQueue, type PendingImage } from "./use-product-image-queue";
 
 interface ImageUploaderProps {
   productId: string;
   initialImages: ProductImageRow[];
 }
 
-export function ImageUploader({
-  productId,
-  initialImages,
-}: ImageUploaderProps) {
-  const [images, setImages] = useState<ProductImageRow[]>(initialImages);
-  const [uploading, setUploading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+const iconControl = "grid min-h-11 min-w-0 place-items-center rounded-md hover:bg-muted focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-35";
+const closeControl = `${iconControl} absolute right-1 top-1 size-11 bg-card/95 text-foreground shadow-sm`;
 
-  async function uploadSingleFile(file: File, replaceImageId?: string) {
-    setError(null);
-    setUploading(true);
-    try {
-      const compressed = await compressImageForUpload(file);
+function Thumbnail({ src, alt, onClick }: { src: string; alt: string; onClick: () => void }) {
+  return (
+    <button type="button" aria-label={`Preview ${alt}`} onClick={onClick} className="block aspect-square w-full overflow-hidden rounded-lg bg-muted focus-visible:outline-2 focus-visible:outline-primary">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={src} alt={alt} draggable={false} className="size-full object-cover" />
+    </button>
+  );
+}
 
-      const sigRes = await fetch("/api/v1/admin/images/signature", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          productId,
-          purpose: "product_image",
-          mimeType: compressed.mimeType,
-          fileSizeBytes: compressed.blob.size,
-          replaceImageId,
-        }),
-      });
-      const sigJson = await sigRes.json();
-      if (!sigRes.ok || !sigJson.success) {
-        throw new Error(
-          sigJson.error?.message ?? "Failed to create upload session.",
-        );
-      }
+function PendingTile({ entry, onPreview, onDiscard, onRetry, managing }: {
+  entry: PendingImage;
+  onPreview: () => void;
+  onDiscard: () => void;
+  onRetry: () => void;
+  managing: boolean;
+}) {
+  const failed = entry.phase === "failed";
+  const label = {
+    queued: "Waiting to upload",
+    preparing: "Preparing image",
+    uploading: `Uploading · ${entry.progress ?? 0}%`,
+    attaching: "Saving image",
+    failed: "Upload failed",
+  }[entry.phase];
 
-      const session = sigJson.data as {
-        sessionId: string;
-        apiKey: string;
-        timestamp: number;
-        signature: string;
-        publicId: string;
-        uploadUrl: string;
-      };
+  return (
+    <li className="relative min-w-0 space-y-1.5">
+      <Thumbnail src={entry.preview} alt={entry.file.name} onClick={onPreview} />
+      {entry.phase !== "attaching" ? (
+        <button type="button" aria-label={`${failed ? "Dismiss" : "Cancel"} ${entry.file.name}`} title={failed ? "Dismiss upload" : "Cancel upload"} onClick={onDiscard} className={closeControl}>
+          <X aria-hidden="true" className="size-4" />
+        </button>
+      ) : null}
+      <p className="truncate text-xs text-muted-foreground" title={entry.file.name}>{entry.file.name}</p>
+      <p className={failed ? "text-xs font-medium text-destructive" : "text-xs font-medium"} role={failed ? "alert" : undefined}>
+        {label}
+        {failed ? <span className="mt-1 block break-words font-normal">{entry.error}</span> : null}
+      </p>
+      {entry.phase === "uploading" ? (
+        <progress value={entry.progress ?? 0} max={100} aria-label={`Upload progress for ${entry.file.name}`} className="block h-1.5 w-full accent-primary" />
+      ) : null}
+      {failed ? (
+        <Button type="button" variant="outline" size="sm" className="min-h-11 rounded-lg normal-case tracking-normal" disabled={managing} onClick={onRetry}>
+          Retry
+        </Button>
+      ) : null}
+    </li>
+  );
+}
 
-      const formData = new FormData();
-      formData.append("file", compressed.blob);
-      formData.append("api_key", session.apiKey);
-      formData.append("timestamp", String(session.timestamp));
-      formData.append("signature", session.signature);
-      formData.append("public_id", session.publicId);
+export function ImageUploader({ productId, initialImages }: ImageUploaderProps) {
+  const { images, pending, error, managing, addFiles, discard, retry, removeImage, makePrimary, moveImage } = useProductImageQueue(productId, initialImages);
+  const [dragOver, setDragOver] = useState(false);
+  const [dragTarget, setDragTarget] = useState<string | null>(null);
+  const [previewId, setPreviewId] = useState<string | number | null>(null);
+  const dragDepth = useRef(0);
+  const draggedImage = useRef<string | null>(null);
+  const input = useRef<HTMLInputElement>(null);
+  const titleId = useId();
+  const previewTitleId = useId();
+  const hasImages = images.length + pending.length > 0;
+  const canAdd = !managing && images.length + pending.length < PRODUCT_IMAGE_LIMIT;
+  const canManage = !managing && !pending.some((entry) => entry.phase !== "failed");
+  const savedPreview = images.find((image) => image.id === previewId);
+  const pendingPreview = pending.find((entry) => entry.id === previewId);
+  const preview = savedPreview
+    ? { src: savedPreview.secure_url, alt: savedPreview.alt_text ?? `Product image ${images.indexOf(savedPreview) + 1}` }
+    : pendingPreview ? { src: pendingPreview.preview, alt: pendingPreview.file.name } : null;
 
-      const cloudRes = await fetch(session.uploadUrl, {
-        method: "POST",
-        body: formData,
-      });
-      if (!cloudRes.ok) {
-        throw new Error("Image upload to Cloudinary failed.");
-      }
-      const cloudJson = (await cloudRes.json()) as {
-        public_id: string;
-        asset_id: string;
-        secure_url: string;
-        format: string;
-        width: number;
-        height: number;
-        bytes: number;
-      };
-
-      const regRes = await fetch(`/api/v1/admin/products/${productId}/images`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          sessionId: session.sessionId,
-          cloudinaryPublicId: cloudJson.public_id,
-          assetId: cloudJson.asset_id,
-          secureUrl: cloudJson.secure_url,
-          format: cloudJson.format,
-          width: cloudJson.width,
-          height: cloudJson.height,
-          fileSizeBytes: cloudJson.bytes,
-          replaceImageId: replaceImageId ?? null,
-        }),
-      });
-      const regJson = await regRes.json();
-      if (!regRes.ok || !regJson.success) {
-        throw new Error(
-          regJson.error?.message ?? "Failed to verify and attach image.",
-        );
-      }
-
-      const attached = regJson.data.image as ProductImageRow;
-      setImages((prev) =>
-        replaceImageId
-          ? prev.map((img) => (img.id === replaceImageId ? attached : img))
-          : [...prev, attached],
-      );
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Image upload failed.");
-    } finally {
-      setUploading(false);
-    }
+  function isFileDrag(event: DragEvent) {
+    return event.dataTransfer.types.includes("Files");
   }
 
-  async function handleFileSelect(event: React.ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0];
-    event.target.value = "";
-    if (!file) return;
-    await uploadSingleFile(file);
-  }
-
-  async function handleSetPrimary(imageId: string) {
-    setError(null);
-    const res = await fetch(`/api/v1/admin/images/${imageId}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ isPrimary: true }),
-    });
-    const json = await res.json();
-    if (!res.ok || !json.success) {
-      setError(json.error?.message ?? "Failed to update primary image.");
-      return;
-    }
-    setImages((prev) =>
-      prev.map((img) => ({ ...img, is_primary: img.id === imageId })),
-    );
-  }
-
-  async function handleDelete(imageId: string) {
-    setError(null);
-    const res = await fetch(`/api/v1/admin/images/${imageId}`, {
-      method: "DELETE",
-    });
-    const json = await res.json();
-    if (!res.ok || !json.success) {
-      setError(json.error?.message ?? "Failed to delete image.");
-      return;
-    }
-    const listRes = await fetch(`/api/v1/admin/products/${productId}/images`);
-    const listJson = await listRes.json();
-    if (listRes.ok && listJson.success) {
-      setImages(listJson.data.images);
-    }
-  }
-
-  async function handleMove(index: number, direction: -1 | 1) {
-    const target = index + direction;
-    if (target < 0 || target >= images.length) return;
-    const next = [...images];
-    [next[index], next[target]] = [next[target], next[index]];
-    setImages(next);
-
-    const res = await fetch(
-      `/api/v1/admin/products/${productId}/images/reorder`,
-      {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ imageIds: next.map((img) => img.id) }),
-      },
-    );
-    const json = await res.json();
-    if (!res.ok || !json.success) {
-      setError(json.error?.message ?? "Failed to reorder images.");
-    }
+  function resetDrag() {
+    draggedImage.current = null;
+    dragDepth.current = 0;
+    setDragOver(false);
+    setDragTarget(null);
   }
 
   return (
-    <section className="space-y-4 rounded-xl border border-border bg-card p-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-base font-semibold text-foreground">
-            Product Images ({images.length}/4)
-          </h2>
-          <p className="text-xs text-muted-foreground">
-            JPEG, PNG, or WebP. Resized to max 1200px and compressed under 1 MB.
-          </p>
-        </div>
+    <section
+      aria-labelledby={titleId}
+      onPaste={(event) => {
+        const files = Array.from(event.clipboardData.files).filter((file) => file.type.startsWith("image/"));
+        if (files.length === 0) {
+          for (const item of event.clipboardData.items) {
+            if (item.kind !== "file" || !item.type.startsWith("image/")) continue;
+            const file = item.getAsFile();
+            if (file) files.push(file);
+          }
+        }
+        if (files.length === 0) return;
+        event.preventDefault();
+        addFiles(files);
+      }}
+      onDragEnter={(event) => {
+        if (!isFileDrag(event)) return;
+        event.preventDefault();
+        dragDepth.current++;
+        if (canAdd) setDragOver(true);
+      }}
+      onDragLeave={(event) => {
+        if (!isFileDrag(event)) return;
+        dragDepth.current = Math.max(0, dragDepth.current - 1);
+        if (dragDepth.current === 0) setDragOver(false);
+      }}
+      onDragOver={(event) => {
+        if (!isFileDrag(event)) return;
+        event.preventDefault();
+        event.dataTransfer.dropEffect = canAdd ? "copy" : "none";
+      }}
+      onDrop={(event) => {
+        if (!isFileDrag(event)) return;
+        event.preventDefault();
+        resetDrag();
+        addFiles(Array.from(event.dataTransfer.files));
+      }}
+      className={`space-y-3 rounded-xl border p-4 transition-colors sm:p-6 ${dragOver ? "border-primary bg-primary/5" : "border-border bg-card"}`}
+    >
+      <header className="flex items-center justify-between gap-3">
+        <h2 id={titleId} className="text-base font-semibold">Product images</h2>
+        <span className="text-sm tabular-nums text-muted-foreground" aria-live="polite">{images.length} of {PRODUCT_IMAGE_LIMIT} images</span>
+      </header>
+      <input
+        ref={input}
+        type="file"
+        accept={IMAGE_UPLOAD_ACCEPT}
+        multiple
+        hidden
+        aria-label="Choose product images"
+        onChange={(event) => {
+          const files = Array.from(event.currentTarget.files ?? []);
+          event.currentTarget.value = "";
+          addFiles(files);
+        }}
+      />
 
-        <label className="inline-flex min-h-11 cursor-pointer items-center justify-center rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground">
-          {uploading ? "Uploading..." : "Upload Image"}
-          <input
-            type="file"
-            accept="image/jpeg,image/png,image/webp"
-            onChange={handleFileSelect}
-            disabled={uploading || images.length >= 4}
-            className="sr-only"
-          />
-        </label>
-      </div>
+      {error ? <p role="alert" className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</p> : null}
 
-      {error ? (
-        <div
-          role="alert"
-          className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive"
+      {!hasImages ? (
+        <button
+          type="button"
+          aria-label="Browse images"
+          onClick={() => input.current?.click()}
+          className={`flex min-h-44 w-full flex-col items-center justify-center gap-2 rounded-lg border border-dashed p-4 text-center transition-colors hover:border-primary hover:bg-primary/5 focus-visible:outline-2 focus-visible:outline-primary ${dragOver ? "border-primary bg-primary/10" : "border-border bg-background"}`}
         >
-          {error}
-        </div>
-      ) : null}
-
-      {images.length === 0 ? (
-        <p className="text-sm text-muted-foreground">
-          No images uploaded yet. Storefront will show a placeholder until an
-          image is added.
-        </p>
+          <Upload aria-hidden="true" className="size-5 text-primary" />
+          <span className="text-sm font-medium">{dragOver ? "Drop images to upload" : "Drag and drop images here"}</span>
+          <span className="text-sm font-medium text-primary underline underline-offset-2">Browse images</span>
+          <span className="text-xs text-muted-foreground">
+            JPEG, PNG, WebP · Up to four images
+            <span className="hidden [@media(pointer:fine)]:inline"> · Paste with <kbd>Ctrl</kbd>/<kbd>⌘</kbd> + <kbd>V</kbd></span>
+          </span>
+        </button>
       ) : (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <ul className="grid grid-cols-2 items-start gap-3 lg:grid-cols-4">
           {images.map((image, index) => (
-            <div
+            <li
               key={image.id}
-              className="flex flex-col justify-between gap-3 rounded-lg border border-border bg-card p-3"
+              className={`relative min-w-0 rounded-lg ${dragTarget === image.id ? "ring-2 ring-primary ring-offset-2" : ""}`}
+              draggable={canManage && images.length > 1}
+              onDragStart={(event) => {
+                if (!canManage || images.length < 2) return;
+                draggedImage.current = image.id;
+                event.dataTransfer.effectAllowed = "move";
+                event.dataTransfer.setData("text/plain", image.id);
+              }}
+              onDragOver={(event) => {
+                if (!draggedImage.current) return;
+                event.preventDefault();
+                event.dataTransfer.dropEffect = "move";
+                if (draggedImage.current !== image.id) setDragTarget(image.id);
+              }}
+              onDragLeave={() => setDragTarget((target) => target === image.id ? null : target)}
+              onDragEnd={resetDrag}
+              onDrop={(event) => {
+                if (!draggedImage.current) return;
+                event.preventDefault();
+                void moveImage(draggedImage.current, index);
+                resetDrag();
+              }}
             >
-              <div className="relative aspect-square overflow-hidden rounded-md bg-muted">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={image.secure_url}
-                  alt={image.alt_text ?? "Product image"}
-                  className="h-full w-full object-cover"
-                />
-                {image.is_primary ? (
-                  <span className="absolute top-2 left-2 rounded-full bg-primary px-2 py-0.5 text-xs font-medium text-primary-foreground">
-                    Primary
-                  </span>
-                ) : null}
+              <Thumbnail src={image.secure_url} alt={image.alt_text ?? `Product image ${index + 1}`} onClick={() => setPreviewId(image.id)} />
+              {image.is_primary ? <span className="pointer-events-none absolute top-2 left-2 rounded-md bg-primary px-2 py-1 text-xs font-medium text-primary-foreground">Primary</span> : null}
+              <button type="button" title="Remove image" aria-label={`Remove image ${index + 1}`} className={closeControl} disabled={!canManage} onClick={() => void removeImage(image)}>
+                <X aria-hidden="true" className="size-4" />
+              </button>
+              <div className="mt-1 grid grid-cols-3">
+                <button type="button" title="Move earlier" aria-label={`Move image ${index + 1} earlier`} className={iconControl} disabled={!canManage || index === 0} onClick={() => void moveImage(image.id, index - 1)}>
+                  <ArrowLeft aria-hidden="true" className="size-4" />
+                </button>
+                <button type="button" title={image.is_primary ? "Primary image" : "Set as primary"} aria-label={`Set image ${index + 1} as primary`} aria-pressed={image.is_primary} className={iconControl} disabled={!canManage || image.is_primary} onClick={() => void makePrimary(image.id)}>
+                  <Star aria-hidden="true" className={`size-4 ${image.is_primary ? "fill-primary text-primary" : ""}`} />
+                </button>
+                <button type="button" title="Move later" aria-label={`Move image ${index + 1} later`} className={iconControl} disabled={!canManage || index + 1 === images.length} onClick={() => void moveImage(image.id, index + 1)}>
+                  <ArrowRight aria-hidden="true" className="size-4" />
+                </button>
               </div>
-
-              <div className="flex flex-wrap gap-1.5">
-                {!image.is_primary ? (
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    onClick={() => handleSetPrimary(image.id)}
-                  >
-                    Set Primary
-                  </Button>
-                ) : null}
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  disabled={index === 0}
-                  onClick={() => handleMove(index, -1)}
-                >
-                  ←
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  disabled={index === images.length - 1}
-                  onClick={() => handleMove(index, 1)}
-                >
-                  →
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="destructive"
-                  onClick={() => handleDelete(image.id)}
-                >
-                  Delete
-                </Button>
-              </div>
-            </div>
+            </li>
           ))}
-        </div>
+          {pending.map((entry) => (
+            <PendingTile key={entry.id} entry={entry} managing={managing} onPreview={() => setPreviewId(entry.id)} onDiscard={() => discard(entry.id)} onRetry={() => retry(entry.id)} />
+          ))}
+          {canAdd ? (
+            <li>
+              <button type="button" onClick={() => input.current?.click()} className={`flex aspect-square w-full flex-col items-center justify-center gap-2 rounded-lg border border-dashed p-2 text-sm font-medium text-primary transition-colors hover:border-primary hover:bg-primary/5 focus-visible:outline-2 focus-visible:outline-primary ${dragOver ? "border-primary bg-primary/10" : "border-border bg-background"}`}>
+                <ImagePlus aria-hidden="true" className="size-5" />
+                {dragOver ? "Drop images" : "Add image"}
+              </button>
+            </li>
+          ) : null}
+        </ul>
       )}
+
+      <p className="text-xs text-muted-foreground">
+        {images.length > 1 ? "Drag images or use the arrows to reorder. The primary image appears on the product card." : "Images are resized to 1200 px or less and compressed to fit within 1 MB."}
+      </p>
+
+      <Sheet open={Boolean(preview)} onOpenChange={(open) => !open && setPreviewId(null)} side="responsive" labelledBy={previewTitleId} closeLabel="Close image preview">
+        {preview ? (
+          <SheetContent className="gap-3 p-5">
+            <SheetTitle className="pr-10"><span id={previewTitleId}>Image preview</span></SheetTitle>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={preview.src} alt={preview.alt} className="max-h-[70dvh] w-full rounded-lg object-contain" />
+          </SheetContent>
+        ) : null}
+      </Sheet>
     </section>
   );
 }

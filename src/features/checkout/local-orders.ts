@@ -16,10 +16,12 @@ const orderSchema = z.object({
     productId: z.string(), variantId: z.string(), productName: z.string(),
     variantName: z.string(), sku: z.string(), thumbnailUrl: z.string().nullable(),
     quantity: z.number().int().min(1).max(999), unitPrice: amount,
+    giftPackQuantity: z.number().int().min(1).max(999).optional(),
     originalUnitPrice: amount.nullable(), sellingUnitPrice: amount, lineTotal: amount,
   })).min(1).max(50),
   subtotal: amount,
   deliveryCharge: amount,
+  giftPacking: z.object({ unitPrice: amount, packCount: z.number().int().positive(), charge: amount }).optional(),
   pricing: z.object({
     totalMrp: amount.nullable(),
     productDiscount: amount,

@@ -65,6 +65,7 @@ export const createProductSchema = z.object({
   brand: z.string().trim().max(80).nullable().optional(),
   type: productTypeSchema.default("standard"),
   isFeatured: z.boolean().default(false),
+  giftPackingEligible: z.boolean().optional(),
   isBestDeal: z.boolean().default(false),
   isClearance: z.boolean().default(false),
   requiresExpiry: z.boolean().default(false),

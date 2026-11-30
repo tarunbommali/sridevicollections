@@ -2,11 +2,8 @@ export const MAX_RAW_UPLOAD_BYTES = 20 * 1024 * 1024; // 20 MB
 const MAX_PROCESSED_BYTES = 1 * 1024 * 1024; // 1 MB
 const MAX_DIMENSION_PX = 1200;
 
-const ALLOWED_INPUT_TYPES = new Set([
-  "image/jpeg",
-  "image/png",
-  "image/webp",
-]);
+export const IMAGE_UPLOAD_ACCEPT = "image/jpeg,image/png,image/webp";
+const ALLOWED_INPUT_TYPES = new Set(IMAGE_UPLOAD_ACCEPT.split(","));
 
 type UploadMime = "image/jpeg" | "image/png" | "image/webp";
 
@@ -14,12 +11,7 @@ function encode(canvas: HTMLCanvasElement, type: UploadMime, quality?: number) {
   return new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, type, quality));
 }
 
-export async function compressImageForUpload(file: File): Promise<{
-  blob: Blob;
-  mimeType: UploadMime;
-  width: number;
-  height: number;
-}> {
+export function validateImageUpload(file: File) {
   if (!ALLOWED_INPUT_TYPES.has(file.type)) {
     throw new Error(
       "Unsupported file type. Only JPEG, PNG, and WebP images are allowed.",
@@ -28,8 +20,19 @@ export async function compressImageForUpload(file: File): Promise<{
   if (file.size > MAX_RAW_UPLOAD_BYTES) {
     throw new Error("Original image must be 20 MB or smaller.");
   }
+  if (file.size === 0) throw new Error("The image file is empty.");
+}
 
-  const bitmap = await createImageBitmap(file);
+export async function compressImageForUpload(file: File): Promise<{
+  blob: Blob;
+  mimeType: UploadMime;
+  width: number;
+  height: number;
+}> {
+  validateImageUpload(file);
+  const bitmap = await createImageBitmap(file).catch(() => {
+    throw new Error("Could not open this image. Try exporting it again as JPEG, PNG, or WebP.");
+  });
   const scale = Math.min(
     1,
     MAX_DIMENSION_PX / Math.max(bitmap.width, bitmap.height),

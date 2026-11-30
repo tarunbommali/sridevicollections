@@ -56,6 +56,10 @@ export async function updateAdminStoreSettings(
     patch.home_delivery_enabled = input.homeDeliveryEnabled;
   if (input.pickupEnabled !== undefined)
     patch.pickup_enabled = input.pickupEnabled;
+  if (input.giftPackingFee !== undefined)
+    patch.gift_packing_fee = input.giftPackingFee;
+  if (input.giftPackingFree !== undefined)
+    patch.gift_packing_free = input.giftPackingFree;
   if (input.defaultLanguage !== undefined)
     patch.default_language = input.defaultLanguage;
   if (input.defaultLowStockThreshold !== undefined)

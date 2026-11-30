@@ -13,6 +13,8 @@ export const updateStoreSettingsSchema = z.object({
   orderingEnabled: z.boolean().optional(),
   homeDeliveryEnabled: z.boolean().optional(),
   pickupEnabled: z.boolean().optional(),
+  giftPackingFee: z.number().int().min(1).max(2_147_483_647).optional(),
+  giftPackingFree: z.boolean().optional(),
   defaultLanguage: z.enum(["en", "te"]).optional(),
   defaultLowStockThreshold: z.coerce.number().int().min(0).max(999).optional(),
   googleSheetsImportUrl: z.string().trim().max(500).nullable().optional(),

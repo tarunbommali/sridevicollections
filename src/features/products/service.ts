@@ -266,6 +266,7 @@ export async function createAdminProduct(
       status: "draft",
       is_featured: input.isFeatured,
       is_best_deal: input.isBestDeal,
+      gift_packing_eligible: input.giftPackingEligible,
       is_clearance: input.isClearance,
       requires_expiry: input.requiresExpiry,
       created_by: adminId,
@@ -312,6 +313,7 @@ export async function updateAdminProduct(
   if (input.type !== undefined) patch.type = input.type;
   if (input.isFeatured !== undefined) patch.is_featured = input.isFeatured;
   if (input.isBestDeal !== undefined) patch.is_best_deal = input.isBestDeal;
+  if (input.giftPackingEligible !== undefined) patch.gift_packing_eligible = input.giftPackingEligible;
   if (input.isClearance !== undefined) patch.is_clearance = input.isClearance;
   if (input.requiresExpiry !== undefined) patch.requires_expiry = input.requiresExpiry;
 
